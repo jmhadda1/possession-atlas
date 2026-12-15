@@ -16,14 +16,6 @@
     {
       "path": "/api/jobs/afternoon",
       "schedule": "5 23 * * *"
-    },
-    {
-      "path": "/api/jobs/pretip",
-      "schedule": "*/15 * * * *"
-    },
-    {
-      "path": "/api/jobs/grade",
-      "schedule": "*/30 * * * *"
     }
   ]
 }
