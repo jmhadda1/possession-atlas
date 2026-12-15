@@ -1,0 +1,29 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    {
+      "path": "/api/jobs/ingest",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/jobs/morning",
+      "schedule": "5 17 * * *"
+    },
+    {
+      "path": "/api/jobs/ingest",
+      "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/jobs/afternoon",
+      "schedule": "5 23 * * *"
+    },
+    {
+      "path": "/api/jobs/pretip",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/jobs/grade",
+      "schedule": "*/30 * * * *"
+    }
+  ]
+}
