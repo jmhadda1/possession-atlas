@@ -23,7 +23,7 @@
       "schedule": "*/10 15-23 * * *",
       "function": "api/pretip",
       "timezone": "America/Phoenix",
-      "jitter": "2"
+      "jitter": 2
     },
     "nightly-results": {
       "schedule": "0 2 * * *",
