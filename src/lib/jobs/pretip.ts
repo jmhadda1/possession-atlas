@@ -8,7 +8,7 @@ export async function runPretipJob() {
   const eligible = slate.games.filter((g) => {
     const tip = new Date(g.commence_time ?? 0).getTime();
     const minutes = (tip - now) / 60_000;
-    return minutes > 0 && minutes <= 20;
+    return minutes > 0 && minutes <= 35;
   });
 
   if (!eligible.length) {

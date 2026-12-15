@@ -20,10 +20,10 @@
   ],
   "schedules": {
     "pretip": {
-      "schedule": "*/10 15-23 * * *",
+      "schedule": "*/20 15-23 * * *",
       "function": "api/pretip",
       "timezone": "America/Phoenix",
-      "jitter": 2
+      "jitter": 15
     },
     "nightly-results": {
       "schedule": "0 2 * * *",
