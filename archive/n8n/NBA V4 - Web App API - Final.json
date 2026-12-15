@@ -1,0 +1,246 @@
+{
+  "name": "NBA V4 - Web App API - Final",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "nba-v4/dashboard",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        -240,
+        -16
+      ],
+      "name": "Webhook - Dashboard",
+      "webhookId": "f8a64584-afe5-4bc8-8e4a-7eee4d4f91c5"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM",
+          "mode": "list",
+          "cachedResultName": "NBA_Betting_Model_Tracker_V4_3_Diagnostics",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 159604871,
+          "mode": "list",
+          "cachedResultName": "Risk_Snapshots",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit#gid=159604871"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -16,
+        224
+      ],
+      "name": "Read Risk Snapshots",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\n// ==========================================================\n// BUILD DASHBOARD API RESPONSE V3.0\n// MORNING + PRETIP/PREGAME COMPARISON CONTRACT\n// ==========================================================\n//\n// MODE:\n//   Run Once for All Items\n//\n// SOURCE:\n//   Risk_Snapshots\n//\n// PURPOSE:\n//   - Group snapshots by game\n//   - Preserve MORNING / PRETIP / PREGAME\n//   - Expose latest snapshot\n//   - Expose all risk profiles\n//   - Expose detailed injuries\n//   - Expose alternate lines\n//   - Build Morning -> Latest movement\n//   - Allow frontend to use Morning risk-profile fallback\n//\n// IMPORTANT:\n//   Presentation/API transformation only.\n//   Does NOT modify model predictions.\n//\n// ==========================================================\n\nconst rows =\n  $(\"Read Risk Snapshots\")\n    .all()\n    .map(\n      item => item.json ?? {}\n    );\n\nconst morningResultRows =\n  $(\"Read Morning Results\")\n    .all()\n    .map(\n      item => item.json ?? {}\n    );\n\nconst pretipResultRows =\n  $(\"Read PRETIP Results\")\n    .all()\n    .map(\n      item => item.json ?? {}\n    );\n\n\n// ==========================================================\n// HELPERS\n// ==========================================================\n\nfunction num(value) {\n  if (\n    value === null ||\n    value === undefined ||\n    value === \"\"\n  ) {\n    return null;\n  }\n\n  const parsed = Number(value);\n\n  return Number.isFinite(parsed)\n    ? parsed\n    : null;\n}\n\n\nfunction bool(value) {\n  return (\n    value === true ||\n    value === \"true\" ||\n    value === \"TRUE\" ||\n    value === 1 ||\n    value === \"1\"\n  );\n}\n\n\nfunction parseJson(value) {\n  if (\n    value === null ||\n    value === undefined ||\n    value === \"\"\n  ) {\n    return null;\n  }\n\n  if (typeof value === \"object\") {\n    return value;\n  }\n\n  try {\n    return JSON.parse(value);\n  } catch {\n    return null;\n  }\n}\n\n\nfunction parseArray(value) {\n  const parsed = parseJson(value);\n\n  return Array.isArray(parsed)\n    ? parsed\n    : [];\n}\n\n\nfunction timestamp(value) {\n  const parsed = new Date(\n    value ?? 0\n  ).getTime();\n\n  return Number.isFinite(parsed)\n    ? parsed\n    : 0;\n}\n\n\nfunction round(value, decimals = 2) {\n  const n = num(value);\n\n  if (n === null) {\n    return null;\n  }\n\n  return Number(\n    n.toFixed(decimals)\n  );\n}\n\n\nfunction firstValue(...values) {\n  for (const value of values) {\n    if (\n      value !== undefined &&\n      value !== null &&\n      value !== \"\"\n    ) {\n      return value;\n    }\n  }\n\n  return null;\n}\n\n\n// ==========================================================\n// RISK PROFILE\n// ==========================================================\n\nfunction riskProfile(\n  row,\n  prefix\n) {\n  return {\n    status:\n      row[`${prefix}_status`] ??\n      null,\n\n    actionable:\n      bool(\n        row[\n          `${prefix}_actionable`\n        ]\n      ),\n\n    market:\n      row[\n        `${prefix}_market`\n      ] ??\n      null,\n\n    wager:\n      row[\n        `${prefix}_wager`\n      ] ??\n      null,\n\n    line_type:\n      row[\n        `${prefix}_line_type`\n      ] ??\n      null,\n\n    point:\n      num(\n        row[\n          `${prefix}_point`\n        ]\n      ),\n\n    price:\n      num(\n        row[\n          `${prefix}_price`\n        ]\n      ),\n\n    bookmaker:\n      firstValue(\n        row[\n          `${prefix}_bookmaker`\n        ],\n        row[\n          `${prefix}_sportsbook`\n        ]\n      ),\n\n    model_edge:\n      num(\n        row[\n          `${prefix}_edge`\n        ]\n      )\n  };\n}\n\n\n// ==========================================================\n// MARKET HELPERS\n// ==========================================================\n\nfunction extractHomeSpread(\n  spread,\n  homeTeam\n) {\n  if (!spread) {\n    return null;\n  }\n\n  if (\n    num(spread.home_point) !==\n    null\n  ) {\n    return num(\n      spread.home_point\n    );\n  }\n\n  if (\n    num(spread.home_spread) !==\n    null\n  ) {\n    return num(\n      spread.home_spread\n    );\n  }\n\n  const line = num(\n    firstValue(\n      spread.line,\n      spread.point\n    )\n  );\n\n  if (line === null) {\n    return null;\n  }\n\n  const side = String(\n    spread.side ?? \"\"\n  )\n    .trim()\n    .toUpperCase();\n\n  const team = String(\n    spread.team ?? \"\"\n  )\n    .trim()\n    .toLowerCase();\n\n  const home = String(\n    homeTeam ?? \"\"\n  )\n    .trim()\n    .toLowerCase();\n\n  if (\n    side === \"HOME\" ||\n    (\n      team &&\n      home &&\n      team === home\n    )\n  ) {\n    return line;\n  }\n\n  if (side === \"AWAY\") {\n    return -line;\n  }\n\n  return null;\n}\n\n\nfunction extractTotalLine(total) {\n  if (!total) {\n    return null;\n  }\n\n  return num(\n    firstValue(\n      total.point,\n      total.line,\n      total.market_total\n    )\n  );\n}\n\n\nfunction extractProvider(\n  spread,\n  total\n) {\n  return firstValue(\n    spread?.provider,\n    spread?.sportsbook,\n    total?.provider,\n    total?.sportsbook\n  );\n}\n\n\n// ==========================================================\n// NORMALIZE SNAPSHOT\n// ==========================================================\n\nfunction normalizeSnapshot(row) {\n  const spread =\n    parseJson(\n      row.standard_spread_json\n    );\n\n  const total =\n    parseJson(\n      row.standard_total_json\n    );\n\n  const moneyline =\n    parseJson(\n      row.standard_moneyline_json\n    );\n\n  const alternateSpreads =\n    parseArray(\n      row.alternate_spreads_json\n    );\n\n  const alternateTotals =\n    parseArray(\n      row.alternate_totals_json\n    );\n\n  return {\n    snapshot_id:\n      row.snapshot_id ??\n      null,\n\n    timestamp:\n      row.snapshot_timestamp ??\n      null,\n\n    type:\n      String(\n        row.snapshot_type ??\n        \"UNKNOWN\"\n      )\n        .trim()\n        .toUpperCase(),\n\n    model: {\n      away_score:\n        num(\n          row.model_away_score\n        ),\n\n      home_score:\n        num(\n          row.model_home_score\n        ),\n\n      home_margin:\n        num(\n          row.model_home_margin\n        ),\n\n      away_margin:\n        num(\n          row.model_away_margin\n        ),\n\n      total:\n        num(\n          row.model_total\n        ),\n\n      confidence:\n        num(\n          row.model_confidence\n        ),\n\n      sample_confidence:\n        row.sample_confidence ??\n        null\n    },\n\n    market: {\n      spread,\n\n      total,\n\n      moneyline,\n\n      edge_vs_best:\n        parseJson(\n          row.edge_vs_best_json\n        ),\n\n      home_spread:\n        extractHomeSpread(\n          spread,\n          row.home_team\n        ),\n\n      market_total:\n        extractTotalLine(total),\n\n      provider:\n        extractProvider(\n          spread,\n          total\n        )\n    },\n\n    alternate_lines: {\n      available:\n        bool(\n          row.alt_lines_available\n        ),\n\n      status:\n        row.alt_data_status ??\n        null,\n\n      match_method:\n        row.alt_match_method ??\n        null,\n\n      match_ambiguous:\n        bool(\n          row.alt_match_ambiguous\n        ),\n\n      event_id:\n        row.alt_event_id ??\n        null,\n\n      spreads_available:\n        bool(\n          row.alt_spreads_available\n        ),\n\n      totals_available:\n        bool(\n          row.alt_totals_available\n        ),\n\n      spread_count:\n        num(\n          row.alt_spread_count\n        ) ??\n        alternateSpreads.length,\n\n      total_count:\n        num(\n          row.alt_total_count\n        ) ??\n        alternateTotals.length,\n\n      spread_bookmaker_count:\n        num(\n          row.alt_spread_bookmaker_count\n        ),\n\n      total_bookmaker_count:\n        num(\n          row.alt_total_bookmaker_count\n        ),\n\n      spread_coverage:\n        row.alt_spread_coverage ??\n        null,\n\n      total_coverage:\n        row.alt_total_coverage ??\n        null,\n\n      best_spread:\n        parseJson(\n          row.best_alt_spread_json\n        ),\n\n      best_total:\n        parseJson(\n          row.best_alt_total_json\n        ),\n\n      spreads:\n        alternateSpreads,\n\n      totals:\n        alternateTotals\n    },\n\n    risk_profiles: {\n      CONSERVATIVE:\n        riskProfile(\n          row,\n          \"conservative\"\n        ),\n\n      MODERATE:\n        riskProfile(\n          row,\n          \"moderate\"\n        ),\n\n      AGGRESSIVE:\n        riskProfile(\n          row,\n          \"aggressive\"\n        )\n    },\n\n    analyst: {\n      selected_risk_profile:\n        row.selected_risk_profile ??\n        \"MODERATE\",\n\n      recommendation:\n        row.ai_recommendation ??\n        null,\n\n      market:\n        row.ai_market ??\n        null,\n\n      side:\n        row.ai_side ??\n        null,\n\n      line:\n        firstValue(\n          row.ai_market_line,\n          row.ai_line\n        ),\n\n      edge:\n        num(\n          firstValue(\n            row.ai_model_edge,\n            row.ai_edge\n          )\n        ),\n\n      confidence:\n        row.ai_confidence ??\n        null,\n\n      reasoning:\n        row.ai_reasoning ??\n        null,\n\n      human_review:\n        bool(\n          row.ai_human_review\n        )\n    },\n\n    judge: {\n      verdict:\n        row.judge_verdict ??\n        null,\n\n      score:\n        num(\n          row.judge_score\n        ),\n\n      human_review:\n        bool(\n          row.judge_human_review\n        )\n    },\n\n    injuries: {\n      away: {\n        out:\n          num(\n            row.away_out\n          ) ?? 0,\n\n        uncertain:\n          num(\n            row.away_uncertain\n          ) ?? 0,\n\n        detail:\n          parseJson(\n            row.away_injuries_json\n          )\n      },\n\n      home: {\n        out:\n          num(\n            row.home_out\n          ) ?? 0,\n\n        uncertain:\n          num(\n            row.home_uncertain\n          ) ?? 0,\n\n        detail:\n          parseJson(\n            row.home_injuries_json\n          )\n      }\n    },\n\n    why_this_pick:\n      parseArray(\n        row.why_this_pick_json\n      ),\n\n    warnings:\n      parseArray(\n        row.warnings_json\n      ),\n\n    diagnostics: {\n      market_consensus:\n        parseJson(\n          row.market_consensus_json\n        ),\n\n      edge_vs_consensus:\n        parseJson(\n          row.edge_vs_consensus_json\n        ),\n\n      market_quality:\n        parseJson(\n          row.market_quality_json\n        ),\n\n      proprietary_signals:\n        parseJson(\n          row.proprietary_signals_json\n        ),\n\n      external_team_strength:\n        parseJson(\n          row.external_team_strength_json\n        )\n    }\n  };\n}\n\n\n// ==========================================================\n// GROUP BY GAME\n// ==========================================================\n\nconst groups =\n  new Map();\n\n\nfor (const row of rows) {\n  const away =\n    String(\n      row.away_team ?? \"\"\n    ).trim();\n\n  const home =\n    String(\n      row.home_team ?? \"\"\n    ).trim();\n\n  const commence =\n    String(\n      row.commence_time ?? \"\"\n    ).trim();\n\n  if (!away || !home) {\n    continue;\n  }\n\n  const key =\n    `${away}|${home}|${commence}`;\n\n  if (!groups.has(key)) {\n    groups.set(key, []);\n  }\n\n  groups\n    .get(key)\n    .push(row);\n}\n\n\n// ==========================================================\n// BUILD GAMES\n// ==========================================================\n\nconst games = [];\n\n\nfor (\n  const [\n    key,\n    gameRows\n  ]\n  of groups.entries()\n) {\n  gameRows.sort(\n    (a, b) =>\n      timestamp(\n        a.snapshot_timestamp\n      ) -\n      timestamp(\n        b.snapshot_timestamp\n      )\n  );\n\n  const first =\n    gameRows[0];\n\n  const latestRow =\n    gameRows[\n      gameRows.length - 1\n    ];\n\n\n  function findType(type) {\n    return (\n      [...gameRows]\n        .reverse()\n        .find(\n          row =>\n            String(\n              row.snapshot_type ??\n              \"\"\n            )\n              .trim()\n              .toUpperCase() ===\n            type\n        ) ??\n      null\n    );\n  }\n\n\n  const morningRow =\n    findType(\"MORNING\");\n\n  const pretipRow =\n    findType(\"PRETIP\");\n\n  const pregameRow =\n    findType(\"PREGAME\");\n\n\n  const latest =\n    normalizeSnapshot(\n      latestRow\n    );\n\n  const morning =\n    morningRow\n      ? normalizeSnapshot(\n          morningRow\n        )\n      : null;\n\n  const pretip =\n    pretipRow\n      ? normalizeSnapshot(\n          pretipRow\n        )\n      : null;\n\n  const pregame =\n    pregameRow\n      ? normalizeSnapshot(\n          pregameRow\n        )\n      : null;\n\n\n  // ========================================================\n  // COMPARISON SNAPSHOT\n  // ========================================================\n\n  const comparisonLatest =\n    pretip ??\n    pregame ??\n    latest;\n\n\n  // ========================================================\n  // MOVEMENT\n  // ========================================================\n\n  let movement =\n    null;\n\n\n  if (morning) {\n    movement = {\n      from_snapshot_type:\n        \"MORNING\",\n\n      to_snapshot_type:\n        comparisonLatest.type,\n\n      morning_away_score:\n        morning.model.away_score,\n\n      latest_away_score:\n        comparisonLatest\n          .model\n          .away_score,\n\n      away_score_change:\n        (\n          morning.model\n            .away_score !== null &&\n          comparisonLatest.model\n            .away_score !== null\n        )\n          ? round(\n              comparisonLatest\n                .model\n                .away_score -\n              morning\n                .model\n                .away_score\n            )\n          : null,\n\n      morning_home_score:\n        morning.model.home_score,\n\n      latest_home_score:\n        comparisonLatest\n          .model\n          .home_score,\n\n      home_score_change:\n        (\n          morning.model\n            .home_score !== null &&\n          comparisonLatest.model\n            .home_score !== null\n        )\n          ? round(\n              comparisonLatest\n                .model\n                .home_score -\n              morning\n                .model\n                .home_score\n            )\n          : null,\n\n      morning_model_home_margin:\n        morning\n          .model\n          .home_margin,\n\n      latest_model_home_margin:\n        comparisonLatest\n          .model\n          .home_margin,\n\n      model_home_margin_change:\n        (\n          morning.model\n            .home_margin !== null &&\n          comparisonLatest.model\n            .home_margin !== null\n        )\n          ? round(\n              comparisonLatest\n                .model\n                .home_margin -\n              morning\n                .model\n                .home_margin\n            )\n          : null,\n\n      morning_model_total:\n        morning.model.total,\n\n      latest_model_total:\n        comparisonLatest\n          .model\n          .total,\n\n      model_total_change:\n        (\n          morning.model\n            .total !== null &&\n          comparisonLatest.model\n            .total !== null\n        )\n          ? round(\n              comparisonLatest\n                .model\n                .total -\n              morning\n                .model\n                .total\n            )\n          : null,\n\n      morning_home_spread:\n        morning\n          .market\n          .home_spread,\n\n      latest_home_spread:\n        comparisonLatest\n          .market\n          .home_spread,\n\n      spread_change:\n        (\n          morning.market\n            .home_spread !== null &&\n          comparisonLatest.market\n            .home_spread !== null\n        )\n          ? round(\n              comparisonLatest\n                .market\n                .home_spread -\n              morning\n                .market\n                .home_spread\n            )\n          : null,\n\n      morning_market_total:\n        morning\n          .market\n          .market_total,\n\n      latest_market_total:\n        comparisonLatest\n          .market\n          .market_total,\n\n      total_change:\n        (\n          morning.market\n            .market_total !== null &&\n          comparisonLatest.market\n            .market_total !== null\n        )\n          ? round(\n              comparisonLatest\n                .market\n                .market_total -\n              morning\n                .market\n                .market_total\n            )\n          : null,\n\n      morning_recommendation:\n        morning\n          .analyst\n          .recommendation,\n\n      latest_recommendation:\n        comparisonLatest\n          .analyst\n          .recommendation,\n\n      recommendation_changed:\n        morning\n          .analyst\n          .recommendation !==\n        comparisonLatest\n          .analyst\n          .recommendation,\n\n      morning_risk_profile:\n        morning\n          .analyst\n          .selected_risk_profile,\n\n      latest_risk_profile:\n        comparisonLatest\n          .analyst\n          .selected_risk_profile,\n\n      risk_profile_changed:\n        morning\n          .analyst\n          .selected_risk_profile !==\n        comparisonLatest\n          .analyst\n          .selected_risk_profile\n    };\n  }\n\n\n  // ========================================================\n  // PROFILE RECOMMENDATIONS\n  // ========================================================\n  //\n  // This explicitly exposes:\n  //\n  // morning recommendation\n  // latest recommendation\n  // effective recommendation\n  //\n  // If PRETIP did not recalculate Conservative/Aggressive,\n  // effective recommendation falls back to MORNING.\n  //\n  // ========================================================\n\n  const profileRecommendations =\n    {};\n\n\n  for (\n    const profile of [\n      \"CONSERVATIVE\",\n      \"MODERATE\",\n      \"AGGRESSIVE\"\n    ]\n  ) {\n    const morningRisk =\n      morning\n        ?.risk_profiles\n        ?.[profile] ??\n      null;\n\n    const latestRisk =\n      comparisonLatest\n        ?.risk_profiles\n        ?.[profile] ??\n      null;\n\n    const latestCalculated =\n      Boolean(\n        latestRisk &&\n        latestRisk.status &&\n        latestRisk.status !==\n          \"PRETIP_PROFILE_NOT_CALCULATED\"\n      );\n\n    const effective =\n      latestCalculated\n        ? latestRisk\n        : morningRisk;\n\n    profileRecommendations[\n      profile\n    ] = {\n      morning:\n        morningRisk,\n\n      latest:\n        latestRisk,\n\n      latest_calculated:\n        latestCalculated,\n\n      effective:\n        effective,\n\n      effective_source:\n        latestCalculated\n          ? comparisonLatest.type\n          : morningRisk\n            ? \"MORNING\"\n            : \"NONE\"\n    };\n  }\n\n\n  games.push({\n    game_id:\n      key,\n\n    matchup:\n      first.matchup ??\n      `${first.away_team} @ ${first.home_team}`,\n\n    away_team:\n      first.away_team,\n\n    home_team:\n      first.home_team,\n\n    commence_time:\n      first.commence_time,\n\n    latest_snapshot_type:\n      latest.type,\n\n    latest,\n\n    snapshots: {\n      morning,\n      pretip,\n      pregame\n    },\n\n    profile_recommendations:\n      profileRecommendations,\n\n    movement,\n\n    snapshot_count:\n      gameRows.length\n  });\n}\n\n\n// ==========================================================\n// SORT\n// ==========================================================\n\ngames.sort(\n  (a, b) =>\n    timestamp(\n      a.commence_time\n    ) -\n    timestamp(\n      b.commence_time\n    )\n);\n\n\n// ==========================================================\n// SLATE RANGE\n// ==========================================================\n\nconst gameDates =\n  games\n    .map(\n      game =>\n        timestamp(\n          game.commence_time\n        )\n    )\n    .filter(\n      value =>\n        value > 0\n    );\n\n\nconst firstGameTime =\n  gameDates.length\n    ? Math.min(...gameDates)\n    : null;\n\n\nconst lastGameTime =\n  gameDates.length\n    ? Math.max(...gameDates)\n    : null;\n\n\n// ==========================================================\n// RESULTS SUMMARY\n// ==========================================================\n\nfunction textValue(value) {\n  if (\n    value === null ||\n    value === undefined\n  ) {\n    return \"\";\n  }\n\n  return String(value)\n    .trim();\n}\n\n\nfunction resultCode(value) {\n  const raw =\n    textValue(value)\n      .toUpperCase();\n\n  if (\n    raw === \"W\" ||\n    raw === \"WIN\" ||\n    raw === \"WON\"\n  ) {\n    return \"W\";\n  }\n\n  if (\n    raw === \"L\" ||\n    raw === \"LOSS\" ||\n    raw === \"LOST\"\n  ) {\n    return \"L\";\n  }\n\n  if (\n    raw === \"P\" ||\n    raw === \"PUSH\" ||\n    raw === \"TIE\"\n  ) {\n    return \"PUSH\";\n  }\n\n  return null;\n}\n\n\nfunction completedResultRow(row) {\n  return (\n    num(\n      row[\n        \"Actual Away Score\"\n      ]\n    ) !== null &&\n    num(\n      row[\n        \"Actual Home Score\"\n      ]\n    ) !== null\n  );\n}\n\n\nfunction summarizeBetResults(\n  rows,\n  field\n) {\n  let wins = 0;\n  let losses = 0;\n  let pushes = 0;\n\n  for (const row of rows) {\n    if (\n      !completedResultRow(row)\n    ) {\n      continue;\n    }\n\n    const result =\n      resultCode(\n        row[field]\n      );\n\n    if (result === \"W\") {\n      wins += 1;\n    } else if (\n      result === \"L\"\n    ) {\n      losses += 1;\n    } else if (\n      result === \"PUSH\"\n    ) {\n      pushes += 1;\n    }\n  }\n\n  const graded =\n    wins +\n    losses +\n    pushes;\n\n  const decisions =\n    wins +\n    losses;\n\n  return {\n    wins,\n    losses,\n    pushes,\n    graded,\n\n    win_rate:\n      decisions > 0\n        ? round(\n            (\n              wins /\n              decisions\n            ) * 100,\n            1\n          )\n        : null\n  };\n}\n\n\nfunction averageField(\n  rows,\n  field\n) {\n  const values = [];\n\n  for (const row of rows) {\n    if (\n      !completedResultRow(row)\n    ) {\n      continue;\n    }\n\n    const value =\n      num(\n        row[field]\n      );\n\n    if (\n      value !== null\n    ) {\n      values.push(value);\n    }\n  }\n\n  if (\n    values.length === 0\n  ) {\n    return {\n      value: null,\n      sample_size: 0\n    };\n  }\n\n  const total =\n    values.reduce(\n      (sum, value) =>\n        sum + value,\n      0\n    );\n\n  return {\n    value:\n      round(\n        total /\n          values.length,\n        2\n      ),\n\n    sample_size:\n      values.length\n  };\n}\n\n\nfunction uniqueCompletedGames(\n  rows\n) {\n  const keys =\n    new Set();\n\n  for (const row of rows) {\n    if (\n      !completedResultRow(row)\n    ) {\n      continue;\n    }\n\n    const key =\n      firstValue(\n        row[\"Game ID\"],\n        row[\"PRETIP Result Key\"],\n        row[\"Result Key\"],\n        row[\"Matchup\"]\n      );\n\n    if (key) {\n      keys.add(\n        String(key)\n      );\n    }\n  }\n\n  return keys.size;\n}\n\n\nfunction normalizeResultTeam(value) {\n  return textValue(value)\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, \" \")\n    .trim()\n    .replace(/\\s+/g, \" \");\n}\n\n\nfunction normalizeResultDate(value) {\n  const raw =\n    textValue(value);\n\n  if (!raw) {\n    return \"\";\n  }\n\n  const isoMatch =\n    raw.match(\n      /^(\\d{4})-(\\d{1,2})-(\\d{1,2})/\n    );\n\n  if (isoMatch) {\n    return [\n      isoMatch[1],\n      String(isoMatch[2]).padStart(2, \"0\"),\n      String(isoMatch[3]).padStart(2, \"0\")\n    ].join(\"-\");\n  }\n\n  const usMatch =\n    raw.match(\n      /^(\\d{1,2})[\\/-](\\d{1,2})[\\/-](\\d{2,4})/\n    );\n\n  if (usMatch) {\n    let year =\n      Number(usMatch[3]);\n\n    if (year < 100) {\n      year += 2000;\n    }\n\n    return [\n      String(year),\n      String(usMatch[1]).padStart(2, \"0\"),\n      String(usMatch[2]).padStart(2, \"0\")\n    ].join(\"-\");\n  }\n\n  const parsed =\n    new Date(raw);\n\n  if (\n    !Number.isNaN(\n      parsed.getTime()\n    )\n  ) {\n    return [\n      parsed.getUTCFullYear(),\n      String(\n        parsed.getUTCMonth() + 1\n      ).padStart(2, \"0\"),\n      String(\n        parsed.getUTCDate()\n      ).padStart(2, \"0\")\n    ].join(\"-\");\n  }\n\n  return raw\n    .toLowerCase()\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n\nfunction matchupTeams(row) {\n  let away =\n    normalizeResultTeam(\n      row[\"Away Team\"]\n    );\n\n  let home =\n    normalizeResultTeam(\n      row[\"Home Team\"]\n    );\n\n  if (\n    away &&\n    home\n  ) {\n    return {\n      away,\n      home\n    };\n  }\n\n  const matchup =\n    textValue(\n      row[\"Matchup\"]\n    );\n\n  if (!matchup) {\n    return {\n      away: \"\",\n      home: \"\"\n    };\n  }\n\n  const parts =\n    matchup.split(\n      /\\s+(?:@|at|vs\\.?|versus)\\s+/i\n    );\n\n  if (\n    parts.length === 2\n  ) {\n    away =\n      normalizeResultTeam(\n        parts[0]\n      );\n\n    home =\n      normalizeResultTeam(\n        parts[1]\n      );\n  }\n\n  return {\n    away,\n    home\n  };\n}\n\n\nfunction resultRowKey(row) {\n  const date =\n    normalizeResultDate(\n      row[\"Game Date\"]\n    );\n\n  const teams =\n    matchupTeams(row);\n\n  if (\n    date &&\n    teams.away &&\n    teams.home\n  ) {\n    return [\n      date,\n      teams.away,\n      teams.home\n    ].join(\"|\");\n  }\n\n  const gameId =\n    textValue(\n      row[\"Game ID\"]\n    );\n\n  if (gameId) {\n    return gameId\n      .toLowerCase()\n      .replace(/\\s+/g, \"\")\n      .trim();\n  }\n\n  if (\n    teams.away &&\n    teams.home\n  ) {\n    return [\n      teams.away,\n      teams.home\n    ].join(\"|\");\n  }\n\n  return \"\";\n}\n\n\nfunction buildComparison(\n  morningRows,\n  pretipRows\n) {\n  const morningByGame =\n    new Map();\n\n  for (\n    const row of morningRows\n  ) {\n    if (\n      !completedResultRow(row)\n    ) {\n      continue;\n    }\n\n    const key =\n      resultRowKey(row);\n\n    if (key) {\n      morningByGame.set(\n        key,\n        row\n      );\n    }\n  }\n\n  let matchedGames = 0;\n\n  let spreadCompared = 0;\n  let spreadImproved = 0;\n  let spreadSame = 0;\n\n  let totalCompared = 0;\n  let totalImproved = 0;\n  let totalSame = 0;\n\n  for (\n    const pretipRow of pretipRows\n  ) {\n    if (\n      !completedResultRow(\n        pretipRow\n      )\n    ) {\n      continue;\n    }\n\n    const key =\n      resultRowKey(\n        pretipRow\n      );\n\n    if (!key) {\n      continue;\n    }\n\n    const morningRow =\n      morningByGame.get(\n        key\n      );\n\n    if (!morningRow) {\n      continue;\n    }\n\n    matchedGames += 1;\n\n    const morningSpreadError =\n      num(\n        morningRow[\n          \"Absolute Spread Error\"\n        ]\n      );\n\n    const pretipSpreadError =\n      num(\n        pretipRow[\n          \"Absolute Spread Error\"\n        ]\n      );\n\n    if (\n      morningSpreadError !==\n        null &&\n      pretipSpreadError !==\n        null\n    ) {\n      spreadCompared += 1;\n\n      if (\n        pretipSpreadError <\n        morningSpreadError\n      ) {\n        spreadImproved += 1;\n      } else if (\n        Math.abs(\n          pretipSpreadError -\n          morningSpreadError\n        ) < 0.000001\n      ) {\n        spreadSame += 1;\n      }\n    }\n\n    const morningTotalError =\n      num(\n        morningRow[\n          \"Absolute Total Error\"\n        ]\n      );\n\n    const pretipTotalError =\n      num(\n        pretipRow[\n          \"Absolute Total Error\"\n        ]\n      );\n\n    if (\n      morningTotalError !==\n        null &&\n      pretipTotalError !==\n        null\n    ) {\n      totalCompared += 1;\n\n      if (\n        pretipTotalError <\n        morningTotalError\n      ) {\n        totalImproved += 1;\n      } else if (\n        Math.abs(\n          pretipTotalError -\n          morningTotalError\n        ) < 0.000001\n      ) {\n        totalSame += 1;\n      }\n    }\n  }\n\n  return {\n    matched_games:\n      matchedGames,\n\n    spread: {\n      compared:\n        spreadCompared,\n\n      improved:\n        spreadImproved,\n\n      unchanged:\n        spreadSame,\n\n      worsened:\n        Math.max(\n          0,\n          spreadCompared -\n            spreadImproved -\n            spreadSame\n        ),\n\n      improved_pct:\n        spreadCompared > 0\n          ? round(\n              (\n                spreadImproved /\n                spreadCompared\n              ) * 100,\n              1\n            )\n          : null\n    },\n\n    total: {\n      compared:\n        totalCompared,\n\n      improved:\n        totalImproved,\n\n      unchanged:\n        totalSame,\n\n      worsened:\n        Math.max(\n          0,\n          totalCompared -\n            totalImproved -\n            totalSame\n        ),\n\n      improved_pct:\n        totalCompared > 0\n          ? round(\n              (\n                totalImproved /\n                totalCompared\n              ) * 100,\n              1\n            )\n          : null\n    }\n  };\n}\n\n\nfunction buildPerformanceSummary(\n  resultRows,\n  snapshotType\n) {\n  const completedRows =\n    resultRows.filter(\n      completedResultRow\n    );\n\n  const recommended =\n    summarizeBetResults(\n      completedRows,\n      \"Recommended Bet Result\"\n    );\n\n  const spread =\n    summarizeBetResults(\n      completedRows,\n      \"Spread Bet Result\"\n    );\n\n  const total =\n    summarizeBetResults(\n      completedRows,\n      \"Total Bet Result\"\n    );\n\n  const spreadMae =\n    averageField(\n      completedRows,\n      \"Absolute Spread Error\"\n    );\n\n  const totalMae =\n    averageField(\n      completedRows,\n      \"Absolute Total Error\"\n    );\n\n  return {\n    snapshot_type:\n      snapshotType,\n\n    games_evaluated:\n      uniqueCompletedGames(\n        completedRows\n      ),\n\n    recommended: {\n      ...recommended\n    },\n\n    spread: {\n      ...spread,\n\n      mae:\n        spreadMae.value,\n\n      mae_sample_size:\n        spreadMae.sample_size\n    },\n\n    total: {\n      ...total,\n\n      mae:\n        totalMae.value,\n\n      mae_sample_size:\n        totalMae.sample_size\n    }\n  };\n}\n\n\nconst morningPerformance =\n  buildPerformanceSummary(\n    morningResultRows,\n    \"MORNING\"\n  );\n\n\nconst pretipPerformance =\n  buildPerformanceSummary(\n    pretipResultRows,\n    \"PRETIP\"\n  );\n\n\nconst performanceComparison =\n  buildComparison(\n    morningResultRows,\n    pretipResultRows\n  );\n\n\nconst resultsSummary = {\n  updated_at:\n    new Date()\n      .toISOString(),\n\n  primary_snapshot:\n    \"PRETIP\",\n\n  /*\n   * Headline Results-page metrics.\n   * PRETIP is the primary public performance layer.\n   */\n  games_evaluated:\n    pretipPerformance\n      .games_evaluated,\n\n  overall: {\n    wins:\n      pretipPerformance\n        .recommended\n        .wins,\n\n    losses:\n      pretipPerformance\n        .recommended\n        .losses,\n\n    pushes:\n      pretipPerformance\n        .recommended\n        .pushes,\n\n    graded_picks:\n      pretipPerformance\n        .recommended\n        .graded,\n\n    win_rate:\n      pretipPerformance\n        .recommended\n        .win_rate\n  },\n\n  morning:\n    morningPerformance,\n\n  pretip:\n    pretipPerformance,\n\n  comparison:\n    performanceComparison,\n\n  methodology: {\n    win_rate:\n      \"Wins divided by wins plus losses. Pushes are excluded from the win-rate denominator.\",\n\n    spread_mae:\n      \"Average absolute error between the model's projected game margin and the actual game margin.\",\n\n    total_mae:\n      \"Average absolute error between the model's projected game total and the actual game total.\",\n\n    comparison:\n      \"Morning and PRETIP rows are matched by normalized Game Date + Away Team + Home Team, with Game ID as a fallback. PRETIP is counted as improved when its absolute prediction error is lower than Morning.\"\n  }\n};\n\n\n// ==========================================================\n// RESPONSE\n// ==========================================================\n\nreturn {\n  success:\n    true,\n\n  api_version:\n    \"NBA_V4_DASHBOARD_API_3.0\",\n\n  generated_at:\n    new Date()\n      .toISOString(),\n\n  product: {\n    name:\n      \"NBA Pregame Intelligence\",\n\n    mode:\n      \"FREE\",\n\n    description:\n      \"NBA model projections, market comparison, injury intelligence, line movement, risk-adjusted recommendations, and interactive basketball games.\"\n  },\n\n  features: {\n    today:\n      true,\n\n    risk_tolerance:\n      true,\n\n    alternate_lines:\n      true,\n\n    injuries:\n      true,\n\n    line_movement:\n      true,\n\n    model_explanations:\n      true,\n\n    quality_control:\n      true,\n\n    results:\n      true,\n\n    model_methodology:\n      true,\n\n    games: {\n      enabled:\n        true,\n\n      eighty_two_zero: {\n        enabled:\n          true,\n\n        status:\n          \"COMING_SOON\",\n\n        route:\n          \"/games/82-0\",\n\n        description:\n          \"Build a five-player lineup from random NBA team-and-decade combinations and see whether your roster can go 82-0.\"\n      },\n\n      guess_the_line: {\n        enabled:\n          true,\n\n        status:\n          \"COMING_SOON\",\n\n        route:\n          \"/games/guess-the-line\",\n\n        description:\n          \"Guess the Vegas spread and total before revealing the market.\"\n      }\n    }\n  },\n\n  risk_profiles: [\n    {\n      key:\n        \"CONSERVATIVE\",\n\n      label:\n        \"Conservative\",\n\n      description:\n        \"Prioritizes stronger model cushion and lower uncertainty.\"\n    },\n\n    {\n      key:\n        \"MODERATE\",\n\n      label:\n        \"Moderate\",\n\n      description:\n        \"Balances model edge, uncertainty, and sportsbook price.\"\n    },\n\n    {\n      key:\n        \"AGGRESSIVE\",\n\n      label:\n        \"Aggressive\",\n\n      description:\n        \"Accepts more uncertainty and may use harder alternate lines for stronger prices.\"\n    }\n  ],\n\n  default_risk_profile:\n    \"MODERATE\",\n\n  slate: {\n    games_available:\n      games.length,\n\n    first_game_time:\n      firstGameTime\n        ? new Date(\n            firstGameTime\n          ).toISOString()\n        : null,\n\n    last_game_time:\n      lastGameTime\n        ? new Date(\n            lastGameTime\n          ).toISOString()\n        : null\n  },\n\n  games,\n\n  results:\n    resultsSummary\n};\n\n\n\n\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        -16
+      ],
+      "name": "Build Dashboard API Response"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        880,
+        -16
+      ],
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM",
+          "mode": "list",
+          "cachedResultName": "NBA_Betting_Model_Tracker_V4_3_Diagnostics",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1379823145,
+          "mode": "list",
+          "cachedResultName": "Results",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit#gid=1379823145"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -16,
+        -112
+      ],
+      "name": "Read Morning Results"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM",
+          "mode": "list",
+          "cachedResultName": "NBA_Betting_Model_Tracker_V4_3_Diagnostics",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 135858025,
+          "mode": "list",
+          "cachedResultName": "PRETIP Results",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit#gid=135858025"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        80
+      ],
+      "name": "Read PRETIP Results"
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch"
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        208,
+        -112
+      ],
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch"
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        432,
+        -16
+      ],
+      "name": "Merge1"
+    }
+  ],
+  "connections": {
+    "Webhook - Dashboard": {
+      "main": [
+        [
+          {
+            "node": "Read PRETIP Results",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Morning Results",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Risk Snapshots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Risk Snapshots": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Dashboard API Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Morning Results": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Read PRETIP Results": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Build Dashboard API Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

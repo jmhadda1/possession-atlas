@@ -1,0 +1,230 @@
+{
+  "name": "NBA V3 - Child C - Game Context - Final",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "run_id"
+            },
+            {
+              "name": "trigger_source"
+            },
+            {
+              "name": "requested_at"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        64,
+        384
+      ],
+      "name": "Called by Parent Orchestrator"
+    },
+    {
+      "parameters": {
+        "url": "https://hoopsmenu.com/data/travel/nba",
+        "sendQuery": true,
+        "specifyQuery": "json",
+        "jsonQuery": "{\n  \"season\": \"2026-27\"\n}",
+        "options": {
+          "timeout": 12000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        336,
+        384
+      ],
+      "name": "V3.1 Hoops Menu Travel Data",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://boxscorelab.com/downloads/2026-27-team-standings.csv",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 12000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        624,
+        384
+      ],
+      "name": "V3.1 BoxScore Lab Team Ratings",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "url": "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        384
+      ],
+      "name": "ESPN - NBA Teams Context",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================================\n// PACKAGE V4.5 EXTERNAL CONTEXT\n// ==========================================================\n// PURPOSE:\n//   Collect optional external-context sources into one compact\n//   payload for the parent orchestrator.\n//\n// NOTE:\n//   PBP starter context was intentionally removed in V4.5.\n// ==========================================================\n\n\n// ==========================================================\n// SAFE NODE READER\n// ==========================================================\n\nfunction readNode(name) {\n\n  try {\n    return $(name).first().json;\n  } catch (error) {\n    return null;\n  }\n}\n\n\n// ==========================================================\n// OPTIONAL CONTEXT SOURCES\n// ==========================================================\n\nconst travel =\n  readNode(\n    'V3.1 Hoops Menu Travel Data'\n  );\n\nconst ratings =\n  readNode(\n    'V3.1 BoxScore Lab Team Ratings'\n  );\n\nconst espnTeamContext =\n  readNode(\n    'ESPN - NBA Teams Context'\n  );\n\n\n// ==========================================================\n// DATA QUALITY\n// ==========================================================\n\nconst anyContextAvailable =\n  Boolean(\n    travel ||\n    ratings ||\n    espnTeamContext\n  );\n\n\n// ==========================================================\n// FINAL OUTPUT\n// ==========================================================\n\nreturn [\n  {\n    json: {\n\n      subworkflow:\n        'EXTERNAL_CONTEXT_V45',\n\n      retrieved_at:\n        new Date().toISOString(),\n\n      hoops_menu_travel:\n        travel,\n\n      boxscore_lab_ratings:\n        ratings,\n\n      pbp_starter_context:\n        null,\n\n      espn_team_context:\n        espnTeamContext,\n\n\n      data_quality: {\n\n        travel_available:\n          Boolean(travel),\n\n        ratings_available:\n          Boolean(ratings),\n\n        espn_available:\n          Boolean(espnTeamContext),\n\n        pbp_removed:\n          true\n      },\n\n\n      status:\n        anyContextAvailable\n          ? 'SUCCESS_OR_PARTIAL'\n          : 'FAILED'\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        384
+      ],
+      "name": "Package V4.5 External Context"
+    },
+    {
+      "parameters": {
+        "content": "## V4.5 EXTERNAL CONTEXT\n`api.pbpstats.com` has been removed.\n\n- Hoops Menu travel = optional context only.\n- BoxScore Lab ratings = optional context only.\n- ESPN NBA teams = reliable fallback/context anchor.\n\nAny optional source can fail without stopping the prediction pipeline.",
+        "height": 320,
+        "width": 760
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "name": "README - V4.5 EXTERNAL CONTEXT"
+    },
+    {
+      "parameters": {},
+      "name": "TEST ONLY - Synthetic Game Context",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        64,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================================\n// SYNTHETIC TEST FIXTURE - GAME CONTEXT OUTPUT\n// DELETE / DISABLE AFTER TESTING\n// ==========================================================\n\nreturn [{\n  json: {\n    synthetic_test: true,\n    subworkflow: 'GAME_CONTEXT_SYNTHETIC_TEST',\n    status: 'SYNTHETIC_TEST',\n    hoops_menu_travel: {\n      synthetic_test: true,\n      teams: [\n        { team: 'Boston Celtics', restDays: 2, travelMiles: 0, backToBack: false },\n        { team: 'New York Knicks', restDays: 1, travelMiles: 190, backToBack: false },\n        { team: 'Denver Nuggets', restDays: 2, travelMiles: 0, backToBack: false },\n        { team: 'Phoenix Suns', restDays: 1, travelMiles: 585, backToBack: false }\n      ]\n    },\n    boxscore_lab_ratings: null,\n    pbp_starter_context: null\n  }\n}];"
+      },
+      "name": "TEST DATA - Synthetic Game Context Contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        896
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## GAME CONTEXT SYNTHETIC CONTRACT TEST\nManual test path. No external API calls. Clearly labeled synthetic output.\n\nThe normal **Called by Parent Orchestrator** live path remains unchanged.",
+        "height": 240,
+        "width": 1050,
+        "color": 3
+      },
+      "name": "NOTE - GAME CONTEXT SYNTHETIC TEST",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        688
+      ]
+    }
+  ],
+  "connections": {
+    "Called by Parent Orchestrator": {
+      "main": [
+        [
+          {
+            "node": "V3.1 Hoops Menu Travel Data",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "V3.1 BoxScore Lab Team Ratings",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "ESPN - NBA Teams Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "V3.1 Hoops Menu Travel Data": {
+      "main": [
+        [
+          {
+            "node": "Package V4.5 External Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "V3.1 BoxScore Lab Team Ratings": {
+      "main": [
+        [
+          {
+            "node": "Package V4.5 External Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ESPN - NBA Teams Context": {
+      "main": [
+        [
+          {
+            "node": "Package V4.5 External Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST ONLY - Synthetic Game Context": {
+      "main": [
+        [
+          {
+            "node": "TEST DATA - Synthetic Game Context Contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}

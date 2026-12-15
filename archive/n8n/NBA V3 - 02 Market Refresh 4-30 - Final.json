@@ -1,0 +1,709 @@
+{
+  "name": "NBA V3 - 02 Market Refresh 4-30 - Final",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 16,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        416
+      ],
+      "name": "V3 Late Market - 4:30PM Arizona"
+    },
+    {
+      "parameters": {
+        "url": "https://api.the-odds-api.com/v4/sports/basketball_nba/odds",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "apiKey",
+              "value": "7aa51179cb470c276d00903f18ba080f"
+            },
+            {
+              "name": "regions",
+              "value": "us"
+            },
+            {
+              "name": "markets",
+              "value": "spreads,totals"
+            },
+            {
+              "name": "oddsFormat",
+              "value": "american"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        336,
+        416
+      ],
+      "name": "Odds API - 4:30PM Spreads Totals"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================================\n// NORMALIZE 4:30 PM NBA ODDS — HARDENED\n// ==========================================================\n//\n// PURPOSE:\n//   Convert the raw Odds API response into one normalized\n//   sportsbook row per game/book.\n//\n// OUTPUT:\n//   One item per sportsbook per game.\n//\n// DOWNSTREAM:\n//   Analyze Betting Markets V2\n//\n// IMPORTANT:\n//   Missing markets remain NULL.\n//   Missing values are never converted to zero.\n// ==========================================================\n\n\n// ==========================================================\n// INPUT\n// ==========================================================\n\nconst inputItems =\n  $input.all();\n\n\n// ==========================================================\n// HELPERS\n// ==========================================================\n\nfunction validNumber(value) {\n\n  return (\n    value !== null &&\n    value !== undefined &&\n    value !== \"\" &&\n    Number.isFinite(\n      Number(value)\n    )\n  );\n}\n\n\nfunction numberOrNull(value) {\n\n  return validNumber(value)\n    ? Number(value)\n    : null;\n}\n\n\n// ==========================================================\n// EXTRACT GAMES\n// ==========================================================\n//\n// Support common n8n HTTP response shapes:\n//\n//   item.json = [games]\n//   item.json.body = [games]\n//   item.json.data = [games]\n//   item.json.body.games = [games]\n//   item.json.games = [games]\n//\n// ==========================================================\n\nconst games = [];\n\n\nfor (const item of inputItems) {\n\n  const source =\n    item?.json ??\n    {};\n\n\n  let payload =\n    source?.body ??\n    source?.data ??\n    source;\n\n\n  if (\n    Array.isArray(payload)\n  ) {\n\n    games.push(\n      ...payload\n    );\n\n    continue;\n  }\n\n\n  if (\n    Array.isArray(\n      payload?.games\n    )\n  ) {\n\n    games.push(\n      ...payload.games\n    );\n  }\n}\n\n\n// ==========================================================\n// CONTRACT CHECK\n// ==========================================================\n\nif (!games.length) {\n\n  throw new Error(\n    [\n      \"ODDS_CONTRACT_ERROR\",\n      \"Normalize 4:30 PM NBA Odds received input but found zero games.\",\n      `Input items received: ${inputItems.length}`,\n      \"Expected a direct game array or an object containing games.\",\n      \"Check the 4:30 PM Odds API response.\"\n    ].join(\" | \")\n  );\n}\n\n\n// ==========================================================\n// OUTPUT\n// ==========================================================\n\nconst output = [];\n\n\n// ==========================================================\n// PROCESS EACH GAME\n// ==========================================================\n\nfor (const game of games) {\n\n  if (\n    !game ||\n    typeof game !== \"object\"\n  ) {\n\n    continue;\n  }\n\n\n  const gameId =\n    game.id ??\n    null;\n\n\n  const awayTeam =\n    game.away_team ??\n    null;\n\n\n  const homeTeam =\n    game.home_team ??\n    null;\n\n\n  // ========================================================\n  // GAME CONTRACT SAFETY\n  // ========================================================\n\n  if (\n    !gameId ||\n    !awayTeam ||\n    !homeTeam\n  ) {\n\n    continue;\n  }\n\n\n  const bookmakers =\n    Array.isArray(\n      game.bookmakers\n    )\n      ? game.bookmakers\n      : [];\n\n\n  // ========================================================\n  // PROCESS EACH SPORTSBOOK\n  // ========================================================\n\n  for (const bookmaker of bookmakers) {\n\n    if (\n      !bookmaker ||\n      typeof bookmaker !== \"object\"\n    ) {\n\n      continue;\n    }\n\n\n    const row = {\n\n      game_id:\n        gameId,\n\n      commence_time:\n        game.commence_time ??\n        null,\n\n      away_team:\n        awayTeam,\n\n      home_team:\n        homeTeam,\n\n      sportsbook:\n        bookmaker.title ??\n        bookmaker.key ??\n        null,\n\n      sportsbook_key:\n        bookmaker.key ??\n        null,\n\n      last_update:\n        bookmaker.last_update ??\n        null,\n\n\n      // ------------------------------------------------------\n      // MONEYLINE\n      // ------------------------------------------------------\n\n      away_moneyline:\n        null,\n\n      home_moneyline:\n        null,\n\n\n      // ------------------------------------------------------\n      // SPREAD\n      // ------------------------------------------------------\n\n      away_spread:\n        null,\n\n      away_spread_odds:\n        null,\n\n      home_spread:\n        null,\n\n      home_spread_odds:\n        null,\n\n\n      // ------------------------------------------------------\n      // TOTAL\n      // ------------------------------------------------------\n\n      total_line:\n        null,\n\n      over_odds:\n        null,\n\n      under_odds:\n        null\n    };\n\n\n    const markets =\n      Array.isArray(\n        bookmaker.markets\n      )\n        ? bookmaker.markets\n        : [];\n\n\n    // ======================================================\n    // PROCESS MARKETS\n    // ======================================================\n\n    for (const market of markets) {\n\n      if (\n        !market ||\n        typeof market !== \"object\"\n      ) {\n\n        continue;\n      }\n\n\n      const outcomes =\n        Array.isArray(\n          market.outcomes\n        )\n          ? market.outcomes\n          : [];\n\n\n      // ====================================================\n      // MONEYLINE\n      // ====================================================\n\n      if (\n        market.key === \"h2h\"\n      ) {\n\n        for (const outcome of outcomes) {\n\n          if (\n            outcome?.name ===\n            awayTeam\n          ) {\n\n            row.away_moneyline =\n              numberOrNull(\n                outcome.price\n              );\n          }\n\n\n          if (\n            outcome?.name ===\n            homeTeam\n          ) {\n\n            row.home_moneyline =\n              numberOrNull(\n                outcome.price\n              );\n          }\n        }\n      }\n\n\n      // ====================================================\n      // SPREAD\n      // ====================================================\n\n      if (\n        market.key === \"spreads\"\n      ) {\n\n        for (const outcome of outcomes) {\n\n          if (\n            outcome?.name ===\n            awayTeam\n          ) {\n\n            row.away_spread =\n              numberOrNull(\n                outcome.point\n              );\n\n            row.away_spread_odds =\n              numberOrNull(\n                outcome.price\n              );\n          }\n\n\n          if (\n            outcome?.name ===\n            homeTeam\n          ) {\n\n            row.home_spread =\n              numberOrNull(\n                outcome.point\n              );\n\n            row.home_spread_odds =\n              numberOrNull(\n                outcome.price\n              );\n          }\n        }\n      }\n\n\n      // ====================================================\n      // TOTAL\n      // ====================================================\n\n      if (\n        market.key === \"totals\"\n      ) {\n\n        for (const outcome of outcomes) {\n\n          if (\n            outcome?.name ===\n            \"Over\"\n          ) {\n\n            row.total_line =\n              numberOrNull(\n                outcome.point\n              );\n\n            row.over_odds =\n              numberOrNull(\n                outcome.price\n              );\n          }\n\n\n          if (\n            outcome?.name ===\n            \"Under\"\n          ) {\n\n            // If Over was unavailable, allow Under to supply\n            // the total line.\n            if (\n              row.total_line ===\n              null\n            ) {\n\n              row.total_line =\n                numberOrNull(\n                  outcome.point\n                );\n            }\n\n\n            row.under_odds =\n              numberOrNull(\n                outcome.price\n              );\n          }\n        }\n      }\n    }\n\n\n    // ======================================================\n    // KEEP SPORTSBOOK ROW\n    // ======================================================\n    //\n    // Preserve a sportsbook even if one individual market is\n    // missing. Analyze Betting Markets V2 already knows how\n    // to handle NULL markets.\n    //\n    // ======================================================\n\n    output.push({\n      json: row\n    });\n  }\n}\n\n\n// ==========================================================\n// FINAL CONTRACT CHECK\n// ==========================================================\n\nif (!output.length) {\n\n  throw new Error(\n    [\n      \"ODDS_NORMALIZATION_ERROR\",\n      `Games received: ${games.length}`,\n      \"Zero sportsbook rows were produced.\",\n      \"Check whether bookmakers[] exists in the Odds API response.\"\n    ].join(\" | \")\n  );\n}\n\n\n// ==========================================================\n// RETURN\n// ==========================================================\n\nreturn output;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        416
+      ],
+      "name": "Normalize 4:30PM NBA Odds"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================================\n// ANALYZE BETTING MARKETS V2\n// ==========================================================\n//\n// INPUT:\n//   Normalized sportsbook rows from \"Normalize NBA Odds\"\n//\n// OUTPUT:\n//   One item per game containing:\n//   - Robust median consensus\n//   - Best available lines\n//   - Every sportsbook line\n//   - Outlier detection\n//   - Possible outlier opportunities\n//   - Verification flags\n//   - Odds snapshot timestamp\n//\n// IMPORTANT:\n//   Outlier lines are NEVER automatically discarded.\n//   They are preserved as possible value opportunities,\n//   but marked for verification.\n// ==========================================================\n// ==========================================================\n// INPUT\n// ==========================================================\nconst rows = $input.all().map(item => item.json);\n// ==========================================================\n// HELPERS\n// ==========================================================\nfunction validNumber(value) {\n    return (value !== null &&\n        value !== undefined &&\n        value !== '' &&\n        Number.isFinite(Number(value)));\n}\nfunction num(value) {\n    if (!validNumber(value)) {\n        return null;\n    }\n    return Number(value);\n}\nfunction round(value, decimals = 2) {\n    if (!validNumber(value)) {\n        return null;\n    }\n    const factor = 10 ** decimals;\n    return (Math.round(Number(value) * factor) / factor);\n}\nfunction impliedProbability(odds) {\n    if (!validNumber(odds)) {\n        return null;\n    }\n    odds = Number(odds);\n    if (odds > 0) {\n        return (100 /\n            (odds + 100));\n    }\n    return (Math.abs(odds) /\n        (Math.abs(odds) +\n            100));\n}\n// ----------------------------------------------------------\n// MEDIAN\n// ----------------------------------------------------------\n//\n// We use median instead of average so one stale/weird book\n// cannot drag the entire market consensus several points.\n// ----------------------------------------------------------\nfunction median(values) {\n    const valid = values\n        .filter(validNumber)\n        .map(Number)\n        .sort((a, b) => a - b);\n    if (!valid.length) {\n        return null;\n    }\n    const middle = Math.floor(valid.length / 2);\n    if (valid.length % 2 === 0) {\n        return (valid[middle - 1] +\n            valid[middle]) / 2;\n    }\n    return valid[middle];\n}\n// ==========================================================\n// OUTLIER CLASSIFICATION\n// ==========================================================\nfunction classifySpreadDeviation(line, consensus) {\n    if (!validNumber(line) ||\n        !validNumber(consensus)) {\n        return {\n            deviation: null,\n            level: 'UNKNOWN',\n            verification_required: false\n        };\n    }\n    const deviation = Math.abs(Number(line) -\n        Number(consensus));\n    let level = 'NORMAL';\n    if (deviation >= 5) {\n        level =\n            'EXTREME';\n    }\n    else if (deviation >= 3) {\n        level =\n            'MAJOR';\n    }\n    else if (deviation >= 2) {\n        level =\n            'NOTABLE';\n    }\n    else if (deviation >= 1) {\n        level =\n            'MINOR';\n    }\n    return {\n        deviation: round(deviation, 1),\n        level,\n        verification_required: deviation >= 3\n    };\n}\nfunction classifyTotalDeviation(line, consensus) {\n    if (!validNumber(line) ||\n        !validNumber(consensus)) {\n        return {\n            deviation: null,\n            level: 'UNKNOWN',\n            verification_required: false\n        };\n    }\n    const deviation = Math.abs(Number(line) -\n        Number(consensus));\n    let level = 'NORMAL';\n    if (deviation >= 6) {\n        level =\n            'EXTREME';\n    }\n    else if (deviation >= 4) {\n        level =\n            'MAJOR';\n    }\n    else if (deviation >= 2.5) {\n        level =\n            'NOTABLE';\n    }\n    else if (deviation >= 1.5) {\n        level =\n            'MINOR';\n    }\n    return {\n        deviation: round(deviation, 1),\n        level,\n        verification_required: deviation >= 4\n    };\n}\n// ==========================================================\n// GROUP SPORTSBOOK ROWS BY GAME\n// ==========================================================\nconst games = {};\nfor (const row of rows) {\n    if (!row.game_id) {\n        continue;\n    }\n    if (!games[row.game_id]) {\n        games[row.game_id] = [];\n    }\n    games[row.game_id].push(row);\n}\n// ==========================================================\n// BUILD GAME MARKET OBJECTS\n// ==========================================================\nconst output = [];\nfor (const [gameId, books] of Object.entries(games)) {\n    if (!books.length) {\n        continue;\n    }\n    const first = books[0];\n    // ========================================================\n    // CONSENSUS\n    // ========================================================\n    const consensusAwaySpread = median(books.map(b => b.away_spread));\n    const consensusHomeSpread = median(books.map(b => b.home_spread));\n    const consensusTotal = median(books.map(b => b.total_line));\n    const consensusAwayMLProbability = median(books\n        .map(b => impliedProbability(b.away_moneyline))\n        .filter(v => v !== null));\n    const consensusHomeMLProbability = median(books\n        .map(b => impliedProbability(b.home_moneyline))\n        .filter(v => v !== null));\n    // ========================================================\n    // EVALUATE EVERY SPORTSBOOK AGAINST CONSENSUS\n    // ========================================================\n    const evaluatedBooks = books.map(book => {\n        const awaySpreadCheck = classifySpreadDeviation(book.away_spread, consensusAwaySpread);\n        const homeSpreadCheck = classifySpreadDeviation(book.home_spread, consensusHomeSpread);\n        const totalCheck = classifyTotalDeviation(book.total_line, consensusTotal);\n        const verificationRequired = (awaySpreadCheck\n            .verification_required ||\n            homeSpreadCheck\n                .verification_required ||\n            totalCheck\n                .verification_required);\n        return {\n            ...book,\n            market_deviation: {\n                away_spread_points: awaySpreadCheck\n                    .deviation,\n                away_spread_level: awaySpreadCheck\n                    .level,\n                home_spread_points: homeSpreadCheck\n                    .deviation,\n                home_spread_level: homeSpreadCheck\n                    .level,\n                total_points: totalCheck\n                    .deviation,\n                total_level: totalCheck\n                    .level,\n                verification_required: verificationRequired\n            }\n        };\n    });\n    // ========================================================\n    // BEST MONEYLINES\n    // ========================================================\n    //\n    // Highest American odds number is best.\n    //\n    // -270 > -330\n    // +240 > +200\n    // ========================================================\n    const awayMLBooks = evaluatedBooks.filter(b => validNumber(b.away_moneyline));\n    const homeMLBooks = evaluatedBooks.filter(b => validNumber(b.home_moneyline));\n    const bestAwayML = awayMLBooks.length\n        ? awayMLBooks.reduce((best, b) => Number(b.away_moneyline) >\n            Number(best.away_moneyline)\n            ? b\n            : best)\n        : null;\n    const bestHomeML = homeMLBooks.length\n        ? homeMLBooks.reduce((best, b) => Number(b.home_moneyline) >\n            Number(best.home_moneyline)\n            ? b\n            : best)\n        : null;\n    // ========================================================\n    // BEST SPREADS\n    // ========================================================\n    //\n    // Higher spread number is always better for bettor:\n    //\n    // -3.5 > -10.5\n    // +10.5 > +9.5\n    //\n    // IMPORTANT:\n    // Outliers remain eligible here.\n    //\n    // We FLAG them instead of deleting them.\n    // ========================================================\n    const awaySpreadBooks = evaluatedBooks.filter(b => validNumber(b.away_spread));\n    const homeSpreadBooks = evaluatedBooks.filter(b => validNumber(b.home_spread));\n    const bestAwaySpread = awaySpreadBooks.length\n        ? awaySpreadBooks.reduce((best, b) => Number(b.away_spread) >\n            Number(best.away_spread)\n            ? b\n            : best)\n        : null;\n    const bestHomeSpread = homeSpreadBooks.length\n        ? homeSpreadBooks.reduce((best, b) => Number(b.home_spread) >\n            Number(best.home_spread)\n            ? b\n            : best)\n        : null;\n    // ========================================================\n    // BEST TOTALS\n    // ========================================================\n    //\n    // OVER wants lowest line.\n    // UNDER wants highest line.\n    // ========================================================\n    const totalBooks = evaluatedBooks.filter(b => validNumber(b.total_line));\n    const bestOver = totalBooks.length\n        ? totalBooks.reduce((best, b) => Number(b.total_line) <\n            Number(best.total_line)\n            ? b\n            : best)\n        : null;\n    const bestUnder = totalBooks.length\n        ? totalBooks.reduce((best, b) => Number(b.total_line) >\n            Number(best.total_line)\n            ? b\n            : best)\n        : null;\n    // ========================================================\n    // OUTLIER OPPORTUNITIES\n    // ========================================================\n    //\n    // These are NOT automatically bets.\n    //\n    // They mean:\n    // \"This sportsbook differs materially from the market.\n    //  Verify whether the line is real/still available.\"\n    // ========================================================\n    const outlierOpportunities = [];\n    for (const book of evaluatedBooks) {\n        const deviation = book.market_deviation;\n        // ------------------------------------------------------\n        // AWAY SPREAD\n        // ------------------------------------------------------\n        if (deviation.away_spread_level ===\n            'MAJOR' ||\n            deviation.away_spread_level ===\n                'EXTREME') {\n            outlierOpportunities.push({\n                sportsbook: book.sportsbook,\n                market: 'AWAY_SPREAD',\n                team: first.away_team,\n                line: num(book.away_spread),\n                odds: num(book.away_spread_odds),\n                consensus: round(consensusAwaySpread, 1),\n                deviation_points: deviation\n                    .away_spread_points,\n                severity: deviation\n                    .away_spread_level,\n                action: 'VERIFY_LINE'\n            });\n        }\n        // ------------------------------------------------------\n        // HOME SPREAD\n        // ------------------------------------------------------\n        if (deviation.home_spread_level ===\n            'MAJOR' ||\n            deviation.home_spread_level ===\n                'EXTREME') {\n            outlierOpportunities.push({\n                sportsbook: book.sportsbook,\n                market: 'HOME_SPREAD',\n                team: first.home_team,\n                line: num(book.home_spread),\n                odds: num(book.home_spread_odds),\n                consensus: round(consensusHomeSpread, 1),\n                deviation_points: deviation\n                    .home_spread_points,\n                severity: deviation\n                    .home_spread_level,\n                action: 'VERIFY_LINE'\n            });\n        }\n        // ------------------------------------------------------\n        // TOTAL\n        // ------------------------------------------------------\n        if (deviation.total_level ===\n            'MAJOR' ||\n            deviation.total_level ===\n                'EXTREME') {\n            outlierOpportunities.push({\n                sportsbook: book.sportsbook,\n                market: 'TOTAL',\n                line: num(book.total_line),\n                over_odds: num(book.over_odds),\n                under_odds: num(book.under_odds),\n                consensus: round(consensusTotal, 1),\n                deviation_points: deviation\n                    .total_points,\n                severity: deviation\n                    .total_level,\n                action: 'VERIFY_LINE'\n            });\n        }\n    }\n    // ========================================================\n    // DETERMINE WHETHER BEST LINES THEMSELVES NEED VERIFICATION\n    // ========================================================\n    const bestAwaySpreadVerification = bestAwaySpread\n        ?.market_deviation\n        ?.away_spread_level ===\n        'MAJOR' ||\n        bestAwaySpread\n            ?.market_deviation\n            ?.away_spread_level ===\n            'EXTREME';\n    const bestHomeSpreadVerification = bestHomeSpread\n        ?.market_deviation\n        ?.home_spread_level ===\n        'MAJOR' ||\n        bestHomeSpread\n            ?.market_deviation\n            ?.home_spread_level ===\n            'EXTREME';\n    const bestOverVerification = bestOver\n        ?.market_deviation\n        ?.total_level ===\n        'MAJOR' ||\n        bestOver\n            ?.market_deviation\n            ?.total_level ===\n            'EXTREME';\n    const bestUnderVerification = bestUnder\n        ?.market_deviation\n        ?.total_level ===\n        'MAJOR' ||\n        bestUnder\n            ?.market_deviation\n            ?.total_level ===\n            'EXTREME';\n    // ========================================================\n    // MARKET QUALITY\n    // ========================================================\n    const booksRequiringVerification = evaluatedBooks.filter(b => b.market_deviation\n        ?.verification_required);\n    const hasExtremeOutlier = evaluatedBooks.some(b => b.market_deviation\n        ?.away_spread_level ===\n        'EXTREME' ||\n        b.market_deviation\n            ?.home_spread_level ===\n            'EXTREME' ||\n        b.market_deviation\n            ?.total_level ===\n            'EXTREME');\n    // ========================================================\n    // SNAPSHOT TIMESTAMP\n    // ========================================================\n    const oddsCollectedAt = new Date().toISOString();\n    // ========================================================\n    // OUTPUT\n    // ========================================================\n    output.push({\n        json: {\n            game_id: gameId,\n            commence_time: first.commence_time,\n            away_team: first.away_team,\n            home_team: first.home_team,\n            odds_collected_at: oddsCollectedAt,\n            sportsbooks_compared: evaluatedBooks.length,\n            // ====================================================\n            // ROBUST MARKET CONSENSUS\n            // ====================================================\n            consensus: {\n                method: 'MEDIAN',\n                away_spread: round(consensusAwaySpread, 1),\n                home_spread: round(consensusHomeSpread, 1),\n                total: round(consensusTotal, 1),\n                away_moneyline_implied_probability: round(consensusAwayMLProbability, 4),\n                home_moneyline_implied_probability: round(consensusHomeMLProbability, 4)\n            },\n            // ====================================================\n            // BEST AVAILABLE LINES\n            // ====================================================\n            best_lines: {\n                away_moneyline: bestAwayML\n                    ? {\n                        sportsbook: bestAwayML\n                            .sportsbook,\n                        odds: num(bestAwayML\n                            .away_moneyline),\n                        implied_probability: round(impliedProbability(bestAwayML\n                            .away_moneyline), 4)\n                    }\n                    : null,\n                home_moneyline: bestHomeML\n                    ? {\n                        sportsbook: bestHomeML\n                            .sportsbook,\n                        odds: num(bestHomeML\n                            .home_moneyline),\n                        implied_probability: round(impliedProbability(bestHomeML\n                            .home_moneyline), 4)\n                    }\n                    : null,\n                away_spread: bestAwaySpread\n                    ? {\n                        sportsbook: bestAwaySpread\n                            .sportsbook,\n                        line: num(bestAwaySpread\n                            .away_spread),\n                        odds: num(bestAwaySpread\n                            .away_spread_odds),\n                        consensus_line: round(consensusAwaySpread, 1),\n                        deviation_from_consensus: bestAwaySpread\n                            .market_deviation\n                            .away_spread_points,\n                        outlier_level: bestAwaySpread\n                            .market_deviation\n                            .away_spread_level,\n                        verification_required: bestAwaySpreadVerification\n                    }\n                    : null,\n                home_spread: bestHomeSpread\n                    ? {\n                        sportsbook: bestHomeSpread\n                            .sportsbook,\n                        line: num(bestHomeSpread\n                            .home_spread),\n                        odds: num(bestHomeSpread\n                            .home_spread_odds),\n                        consensus_line: round(consensusHomeSpread, 1),\n                        deviation_from_consensus: bestHomeSpread\n                            .market_deviation\n                            .home_spread_points,\n                        outlier_level: bestHomeSpread\n                            .market_deviation\n                            .home_spread_level,\n                        verification_required: bestHomeSpreadVerification\n                    }\n                    : null,\n                over: bestOver\n                    ? {\n                        sportsbook: bestOver\n                            .sportsbook,\n                        line: num(bestOver\n                            .total_line),\n                        odds: num(bestOver\n                            .over_odds),\n                        consensus_line: round(consensusTotal, 1),\n                        deviation_from_consensus: bestOver\n                            .market_deviation\n                            .total_points,\n                        outlier_level: bestOver\n                            .market_deviation\n                            .total_level,\n                        verification_required: bestOverVerification\n                    }\n                    : null,\n                under: bestUnder\n                    ? {\n                        sportsbook: bestUnder\n                            .sportsbook,\n                        line: num(bestUnder\n                            .total_line),\n                        odds: num(bestUnder\n                            .under_odds),\n                        consensus_line: round(consensusTotal, 1),\n                        deviation_from_consensus: bestUnder\n                            .market_deviation\n                            .total_points,\n                        outlier_level: bestUnder\n                            .market_deviation\n                            .total_level,\n                        verification_required: bestUnderVerification\n                    }\n                    : null\n            },\n            // ====================================================\n            // MARKET QUALITY / POSSIBLE OPPORTUNITIES\n            // ====================================================\n            market_quality: {\n                consensus_method: 'MEDIAN',\n                books_requiring_verification: booksRequiringVerification.length,\n                outlier_count: outlierOpportunities.length,\n                has_outliers: outlierOpportunities.length > 0,\n                has_extreme_outlier: hasExtremeOutlier,\n                requires_verification: outlierOpportunities.length > 0,\n                interpretation: outlierOpportunities.length > 0\n                    ? 'One or more sportsbook lines materially differ from consensus. Preserve as possible value, but verify the line is current and available before acting.'\n                    : 'No major sportsbook line discrepancies detected.',\n                outlier_opportunities: outlierOpportunities\n            },\n            // ====================================================\n            // ALL SPORTSBOOKS\n            // ====================================================\n            sportsbook_lines: evaluatedBooks.map(b => ({\n                sportsbook: b.sportsbook,\n                away_moneyline: num(b.away_moneyline),\n                home_moneyline: num(b.home_moneyline),\n                away_spread: num(b.away_spread),\n                away_spread_odds: num(b.away_spread_odds),\n                home_spread: num(b.home_spread),\n                home_spread_odds: num(b.home_spread_odds),\n                total: num(b.total_line),\n                over_odds: num(b.over_odds),\n                under_odds: num(b.under_odds),\n                market_deviation: {\n                    away_spread_points: b.market_deviation\n                        .away_spread_points,\n                    away_spread_level: b.market_deviation\n                        .away_spread_level,\n                    home_spread_points: b.market_deviation\n                        .home_spread_points,\n                    home_spread_level: b.market_deviation\n                        .home_spread_level,\n                    total_points: b.market_deviation\n                        .total_points,\n                    total_level: b.market_deviation\n                        .total_level,\n                    verification_required: b.market_deviation\n                        .verification_required\n                }\n            }))\n        }\n    });\n}\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        416
+      ],
+      "name": "Analyze 4:30PM Betting Markets"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ==========================================================\n// PREPARE 4:30 PM MARKET SNAPSHOT — HARDENED\n// ==========================================================\n//\n// PURPOSE:\n//   Store the 4:30 PM Arizona multi-book market snapshot.\n//\n// GOOGLE SHEET:\n//   Late Market\n//\n// UNIQUE KEY:\n//   Game identifier + 430PM\n//\n// EXAMPLE:\n//   401810123|430PM\n//\n// IMPORTANT:\n//   This is a MARKET SNAPSHOT.\n//   It does not overwrite the morning model prediction.\n// ==========================================================\n\n\n// ==========================================================\n// INPUT\n// ==========================================================\n\nconst d =\n  $json ?? {};\n\n\n// ==========================================================\n// HELPERS\n// ==========================================================\n\nfunction firstValue(...values) {\n\n  for (const value of values) {\n\n    if (\n      value !== undefined &&\n      value !== null &&\n      value !== \"\"\n    ) {\n\n      return value;\n    }\n  }\n\n  return \"\";\n}\n\n\n// ==========================================================\n// IDENTIFIERS\n// ==========================================================\n\nconst espnGameId =\n  firstValue(\n    d.espn_game_id,\n    d[\"ESPN Game ID\"]\n  );\n\n\nconst gameId =\n  firstValue(\n    d.game_id,\n    d[\"Game ID\"],\n    espnGameId\n  );\n\n\nconst awayTeam =\n  firstValue(\n    d.away_team,\n    d.game?.away_team,\n    d[\"Away Team\"]\n  );\n\n\nconst homeTeam =\n  firstValue(\n    d.home_team,\n    d.game?.home_team,\n    d[\"Home Team\"]\n  );\n\n\nconst matchup =\n  firstValue(\n    d.matchup,\n    d.game_name,\n    d.game?.matchup,\n    (\n      awayTeam &&\n      homeTeam\n        ? `${awayTeam} @ ${homeTeam}`\n        : \"\"\n    )\n  );\n\n\n// ==========================================================\n// UNIQUE SNAPSHOT KEY\n// ==========================================================\n//\n// Prefer ESPN Game ID when available so all workflows use a\n// stable NBA game identifier.\n//\n// ==========================================================\n\nconst keyBase =\n  firstValue(\n    espnGameId,\n    gameId,\n    matchup\n  );\n\n\nconst snapshotKey =\n  `${keyBase}|430PM`;\n\n\n// ==========================================================\n// SNAPSHOT TIME\n// ==========================================================\n\nconst snapshotTime =\n  firstValue(\n    d.odds_collected_at,\n    d[\"Odds Collected At\"],\n    new Date().toISOString()\n  );\n\n\n// ==========================================================\n// MARKET OBJECTS\n// ==========================================================\n\nconst consensus =\n  d.consensus ??\n  {};\n\n\nconst bestLines =\n  d.best_lines ??\n  {};\n\n\nconst awaySpread =\n  bestLines.away_spread ??\n  {};\n\n\nconst homeSpread =\n  bestLines.home_spread ??\n  {};\n\n\nconst over =\n  bestLines.over ??\n  {};\n\n\nconst under =\n  bestLines.under ??\n  {};\n\n\nconst marketQuality =\n  d.market_quality ??\n  {};\n\n\n// ==========================================================\n// FINAL GOOGLE SHEETS ROW\n// ==========================================================\n\nreturn {\n\n  \"Snapshot Key\":\n    snapshotKey,\n\n  \"Snapshot Time\":\n    snapshotTime,\n\n  \"Snapshot Type\":\n    \"4:30PM_MULTI_BOOK\",\n\n  \"Game ID\":\n    firstValue(\n      gameId,\n      espnGameId\n    ),\n\n  \"Game\":\n    matchup,\n\n  \"Away Team\":\n    awayTeam,\n\n  \"Home Team\":\n    homeTeam,\n\n\n  // ========================================================\n  // CONSENSUS MARKET\n  // ========================================================\n\n  \"Consensus Away Spread\":\n    consensus.away_spread ??\n    null,\n\n  \"Consensus Home Spread\":\n    consensus.home_spread ??\n    null,\n\n  \"Consensus Total\":\n    consensus.total ??\n    null,\n\n\n  // ========================================================\n  // BEST AWAY SPREAD\n  // ========================================================\n\n  \"Best Away Spread\":\n    awaySpread.line ??\n    null,\n\n  \"Best Away Book\":\n    awaySpread.sportsbook ??\n    null,\n\n  \"Best Away Odds\":\n    awaySpread.odds ??\n    null,\n\n\n  // ========================================================\n  // BEST HOME SPREAD\n  // ========================================================\n\n  \"Best Home Spread\":\n    homeSpread.line ??\n    null,\n\n  \"Best Home Book\":\n    homeSpread.sportsbook ??\n    null,\n\n  \"Best Home Odds\":\n    homeSpread.odds ??\n    null,\n\n\n  // ========================================================\n  // BEST OVER\n  // ========================================================\n\n  \"Best Over\":\n    over.line ??\n    null,\n\n  \"Best Over Book\":\n    over.sportsbook ??\n    null,\n\n  \"Best Over Odds\":\n    over.odds ??\n    null,\n\n\n  // ========================================================\n  // BEST UNDER\n  // ========================================================\n\n  \"Best Under\":\n    under.line ??\n    null,\n\n  \"Best Under Book\":\n    under.sportsbook ??\n    null,\n\n  \"Best Under Odds\":\n    under.odds ??\n    null,\n\n\n  // ========================================================\n  // MARKET COVERAGE\n  // ========================================================\n\n  \"Sportsbooks Compared\":\n    d.sportsbooks_compared ??\n    null,\n\n\n  // ========================================================\n  // MARKET QUALITY\n  // ========================================================\n\n  \"Outlier Count\":\n    marketQuality.outlier_count ??\n    0,\n\n  \"Verification Required\":\n    marketQuality.requires_verification ??\n    false\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        416
+      ],
+      "name": "Prepare 4:30PM Market Snapshot"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM",
+          "mode": "list",
+          "cachedResultName": "NBA_Betting_Model_Tracker_V4_3_Diagnostics",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Late Market",
+          "mode": "name",
+          "cachedResultName": "Late Market"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Snapshot Key"
+          ],
+          "schema": [
+            {
+              "displayName": "Snapshot Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Snapshot Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Game ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Game",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Away Team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Home Team",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Consensus Away Spread",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Consensus Home Spread",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Consensus Total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Away Spread",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Away Book",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Away Odds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Home Spread",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Home Book",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Home Odds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Over",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Over Book",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Over Odds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Under",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Under Book",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Best Under Odds",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Sportsbooks Compared",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Snapshot Key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Outlier Count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Verification Required",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1376,
+        416
+      ],
+      "name": "Save 4:30PM Market Snapshot"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// ==========================================================\n// TRACK ODDS API ECONOMICS — 4:30 PM MARKET REFRESH\n// ==========================================================\n//\n// PURPOSE:\n//   Track Odds API credit usage for the 4:30 PM Arizona\n//   market-refresh run.\n//\n// GOOGLE SHEET:\n//   API Economics\n//\n// UNIQUE KEY:\n//   Date + LATE_MARKET_1630\n//\n// EXAMPLE:\n//   2026-11-22|LATE_MARKET_1630\n//\n// IMPORTANT:\n//   This node does NOT call Odds API.\n//   It only records economics from the Odds API response.\n//\n// ==========================================================\n\n\n// ==========================================================\n// INPUT\n// ==========================================================\n\nconst response =\n  $json ?? {};\n\n\n// ==========================================================\n// RESPONSE HEADERS\n// ==========================================================\n\nconst headers =\n  response?.headers ??\n  response?.response?.headers ??\n  {};\n\n\n// ==========================================================\n// SAFE HEADER READER\n// ==========================================================\n\nfunction getHeader(name) {\n\n  const key =\n    Object.keys(headers).find(\n      headerName =>\n        headerName.toLowerCase() ===\n        name.toLowerCase()\n    );\n\n\n  return key\n    ? headers[key]\n    : null;\n}\n\n\n// ==========================================================\n// ODDS API CREDIT HEADERS\n// ==========================================================\n\nconst creditsUsed =\n  Number(\n    getHeader(\n      \"x-requests-used\"\n    )\n  );\n\n\nconst creditsRemaining =\n  Number(\n    getHeader(\n      \"x-requests-remaining\"\n    )\n  );\n\n\nconst creditsThisRequest =\n  Number(\n    getHeader(\n      \"x-requests-last\"\n    )\n  );\n\n\n// ==========================================================\n// RESPONSE BODY\n// ==========================================================\n\nconst body =\n  response?.body ??\n  response?.data ??\n  response;\n\n\n// ==========================================================\n// COUNT GAMES RETURNED\n// ==========================================================\n\nlet gamesReturned =\n  0;\n\n\nif (\n  Array.isArray(body)\n) {\n\n  gamesReturned =\n    body.length;\n\n}\nelse if (\n  Array.isArray(\n    body?.games\n  )\n) {\n\n  gamesReturned =\n    body.games.length;\n\n}\nelse if (\n  Array.isArray(\n    body?.data\n  )\n) {\n\n  gamesReturned =\n    body.data.length;\n}\n\n\n// ==========================================================\n// TIME\n// ==========================================================\n\nconst now =\n  new Date();\n\n\n// ==========================================================\n// RUN LABEL\n// ==========================================================\n//\n// This node belongs exclusively to the 4:30 PM Arizona\n// market-refresh workflow.\n//\n// Do NOT infer this from the clock.\n//\n// ==========================================================\n\nconst runLabel =\n  \"LATE_MARKET_1630\";\n\n\n// ==========================================================\n// ARIZONA DATE\n// ==========================================================\n//\n// Economics keys should use the Arizona calendar date rather\n// than UTC date.\n//\n// Arizona is UTC-7.\n//\n// ==========================================================\n\nconst arizonaTime =\n  new Date(\n    now.getTime() -\n    (\n      7 *\n      60 *\n      60 *\n      1000\n    )\n  );\n\n\nconst arizonaDate =\n  arizonaTime\n    .toISOString()\n    .slice(\n      0,\n      10\n    );\n\n\n// ==========================================================\n// MONTHLY PROJECTION\n// ==========================================================\n\nconst daysInMonth =\n  new Date(\n    arizonaTime.getUTCFullYear(),\n    arizonaTime.getUTCMonth() + 1,\n    0\n  ).getUTCDate();\n\n\nconst currentDay =\n  Math.max(\n    1,\n    arizonaTime.getUTCDate()\n  );\n\n\nconst projectedMonthUsage =\n  Number.isFinite(\n    creditsUsed\n  )\n    ? Math.round(\n        (\n          creditsUsed /\n          currentDay\n        ) *\n        daysInMonth\n      )\n    : null;\n\n\n// ==========================================================\n// MONTHLY QUOTA\n// ==========================================================\n\nconst monthlyQuota =\n  (\n    Number.isFinite(\n      creditsUsed\n    ) &&\n    Number.isFinite(\n      creditsRemaining\n    )\n  )\n    ? (\n        creditsUsed +\n        creditsRemaining\n      )\n    : 500;\n\n\n// ==========================================================\n// QUOTA USED PERCENT\n// ==========================================================\n\nconst quotaUsedPercent =\n  (\n    Number.isFinite(\n      creditsUsed\n    ) &&\n    monthlyQuota > 0\n  )\n    ? Number(\n        (\n          (\n            creditsUsed /\n            monthlyQuota\n          ) *\n          100\n        ).toFixed(1)\n      )\n    : null;\n\n\n// ==========================================================\n// CREDITS PER GAME\n// ==========================================================\n\nconst creditsPerGame =\n  (\n    Number.isFinite(\n      creditsThisRequest\n    ) &&\n    gamesReturned > 0\n  )\n    ? Number(\n        (\n          creditsThisRequest /\n          gamesReturned\n        ).toFixed(3)\n      )\n    : null;\n\n\n// ==========================================================\n// PROJECTED MONTH REMAINING\n// ==========================================================\n\nconst projectedMonthRemaining =\n  projectedMonthUsage !== null\n    ? (\n        monthlyQuota -\n        projectedMonthUsage\n      )\n    : null;\n\n\n// ==========================================================\n// BURN STATUS\n// ==========================================================\n\nlet burnStatus =\n  \"UNKNOWN\";\n\n\nif (\n  projectedMonthUsage !== null\n) {\n\n  if (\n    projectedMonthUsage <=\n    monthlyQuota * 0.60\n  ) {\n\n    burnStatus =\n      \"HEALTHY\";\n\n  }\n  else if (\n    projectedMonthUsage <=\n    monthlyQuota * 0.85\n  ) {\n\n    burnStatus =\n      \"WATCH\";\n\n  }\n  else {\n\n    burnStatus =\n      \"HIGH\";\n  }\n}\n\n\n// ==========================================================\n// ECONOMICS KEY\n// ==========================================================\n//\n// Upsert key for this day's 4:30 PM run.\n//\n// Re-running the same 4:30 workflow updates the existing row\n// rather than creating a duplicate.\n//\n// ==========================================================\n\nconst economicsKey =\n  `${arizonaDate}|${runLabel}`;\n\n  \n// ==========================================================\n// FINAL GOOGLE SHEETS ROW\n// ==========================================================\n\nreturn {\n\n  \"Economics Key\":\n    economicsKey,\n\n  \"Timestamp\":\n    now.toISOString(),\n\n  \"Run Type\":\n    runLabel,\n\n  \"Credits This Request\":\n    Number.isFinite(\n      creditsThisRequest\n    )\n      ? creditsThisRequest\n      : null,\n\n  \"Monthly Credits Used\":\n    Number.isFinite(\n      creditsUsed\n    )\n      ? creditsUsed\n      : null,\n\n  \"Monthly Credits Remaining\":\n    Number.isFinite(\n      creditsRemaining\n    )\n      ? creditsRemaining\n      : null,\n\n  \"Monthly Quota\":\n    monthlyQuota,\n\n  \"Quota Used %\":\n    quotaUsedPercent,\n\n  \"Games Returned\":\n    gamesReturned,\n\n  \"Credits Per Game\":\n    creditsPerGame,\n\n  \"Projected Month Usage\":\n    projectedMonthUsage,\n\n  \"Projected Month Remaining\":\n    projectedMonthRemaining,\n\n  \"Burn Status\":\n    burnStatus,\n\n  \"Cost Note\":\n    \"Odds API credit economics; 4:30 PM Arizona market refresh.\"\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        608,
+        208
+      ],
+      "name": "Track Odds API Economics - 430PM"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM",
+          "mode": "list",
+          "cachedResultName": "NBA_Betting_Model_Tracker_V4_3_Diagnostics",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1mrK3hdtffcYj3jOMjBkYthKkPEBxdEj6LBORtHD4SuM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "API Economics",
+          "mode": "name",
+          "cachedResultName": "API Economics"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "Economics Key"
+          ],
+          "schema": [
+            {
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Run Type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Credits This Request",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Monthly Credits Used",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Monthly Credits Remaining",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Monthly Quota",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Quota Used %",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Games Returned",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Credits Per Game",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Projected Month Usage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Projected Month Remaining",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Burn Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Cost Note",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "API ECONOMICS SUMMARY",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Value",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "displayName": "Economics Key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        864,
+        208
+      ],
+      "name": "Save API Economics - 430PM"
+    },
+    {
+      "parameters": {
+        "content": "## 02 MARKET REFRESH — 4:30 PM\nIndependent 4:30 market workflow. Refresh odds, normalize/analyze movement, track API economics, and persist MARKET_1630. It should read MORNING when line-attribution logic is expanded; it should not rebuild the entire morning model by default.",
+        "height": 360,
+        "width": 620,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "name": "NOTE — 02 MARKET REFRESH — 4:30 PM"
+    },
+    {
+      "parameters": {},
+      "name": "TEST ONLY - Run Synthetic 4:30",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        80,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ==========================================================\n// SYNTHETIC TEST FIXTURE - 4:30 PM ODDS\n// DELETE / DISABLE AFTER TESTING\n// ==========================================================\n\nconst games = [\n  {\n    id: 'SYNTH-BOS-NYK-001',\n    sport_key: 'basketball_nba',\n    commence_time: '2026-11-23T02:00:00Z',\n    home_team: 'Boston Celtics',\n    away_team: 'New York Knicks',\n    synthetic_test: true,\n    bookmakers: [{\n      key: 'fanduel',\n      title: 'FanDuel - SYNTHETIC',\n      markets: [\n        { key: 'spreads', outcomes: [\n          { name: 'Boston Celtics', price: -110, point: -9.5 },\n          { name: 'New York Knicks', price: -110, point: 9.5 }\n        ] },\n        { key: 'totals', outcomes: [\n          { name: 'Over', price: -110, point: 229.5 },\n          { name: 'Under', price: -110, point: 229.5 }\n        ] }\n      ]\n    }]\n  }\n];\n\nreturn games.map(game => ({ json: game }));"
+      },
+      "name": "TEST DATA - Synthetic 4:30 Odds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        944
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## SYNTHETIC 4:30 TEST - ZERO ODDS CREDITS\nManual trigger -> synthetic odds -> **real** normalization, market analysis, snapshot preparation, Google Sheets write.\n\nThe live 4:30 schedule + Odds API node remain untouched for later.",
+        "height": 260,
+        "width": 1050,
+        "color": 3
+      },
+      "name": "NOTE - SYNTHETIC 4:30 TEST",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        720
+      ]
+    }
+  ],
+  "connections": {
+    "V3 Late Market - 4:30PM Arizona": {
+      "main": [
+        [
+          {
+            "node": "Odds API - 4:30PM Spreads Totals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Odds API - 4:30PM Spreads Totals": {
+      "main": [
+        [
+          {
+            "node": "Normalize 4:30PM NBA Odds",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Track Odds API Economics - 430PM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize 4:30PM NBA Odds": {
+      "main": [
+        [
+          {
+            "node": "Analyze 4:30PM Betting Markets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze 4:30PM Betting Markets": {
+      "main": [
+        [
+          {
+            "node": "Prepare 4:30PM Market Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare 4:30PM Market Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Save 4:30PM Market Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Track Odds API Economics - 430PM": {
+      "main": [
+        [
+          {
+            "node": "Save API Economics - 430PM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST ONLY - Run Synthetic 4:30": {
+      "main": [
+        [
+          {
+            "node": "TEST DATA - Synthetic 4:30 Odds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TEST DATA - Synthetic 4:30 Odds": {
+      "main": [
+        [
+          {
+            "node": "Normalize 4:30PM NBA Odds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": []
+}
