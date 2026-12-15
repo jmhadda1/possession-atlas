@@ -195,11 +195,14 @@ function mapEvent(event: EspnEvent): DashboardGame | null {
   } as DashboardGame;
 }
 
-export async function getScheduleDashboard(): Promise<DashboardResponse> {
+export async function getScheduleDashboard(options: { fresh?: boolean } = {}): Promise<DashboardResponse> {
   const date = phoenixDateKey();
   const url = `${ESPN_SCOREBOARD_URL}?dates=${date}`;
 
-  const response = await fetch(url, {
+  const response = await fetch(url, options.fresh ? {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  } : {
     headers: { Accept: "application/json" },
     next: { revalidate: 900 },
   });

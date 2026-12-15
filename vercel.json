@@ -17,5 +17,33 @@
       "path": "/api/jobs/afternoon",
       "schedule": "5 23 * * *"
     }
-  ]
+  ],
+  "schedules": {
+    "pretip": {
+      "schedule": "*/10 15-23 * * *",
+      "function": "api/pretip",
+      "timezone": "America/Phoenix"
+    },
+    "nightly-results": {
+      "schedule": "0 2 * * *",
+      "function": "api/grade",
+      "timezone": "America/Phoenix"
+    }
+  },
+  "functions": {
+    "api/pretip.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    },
+    "api/grade.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
+    }
+  }
 }
