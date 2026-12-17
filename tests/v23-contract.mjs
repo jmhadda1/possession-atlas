@@ -10,4 +10,7 @@ const cache=fs.readFileSync('src/lib/db/provider-cache.ts','utf8'),odds=fs.readF
 assert.ok(cache.includes('provider_status:odds'));
 assert.ok(odds.includes('markets\",\"spreads,totals'));
 assert.ok(odds.includes('alternate_spreads,alternate_totals'));
+assert.ok(odds.includes('replace(/\\.\\d{3}Z$/'));
+assert.ok(!odds.includes('commenceTimeFrom",new Date().toISOString()'));
+assert.ok(ingest.includes('DIAGNOSTIC_V234'));
 console.log('V2.3 contract checks: PASS');
