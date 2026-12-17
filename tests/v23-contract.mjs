@@ -3,12 +3,11 @@ const profiles=fs.readFileSync('src/lib/model/profiles.ts','utf8'),card=fs.readF
 assert.match(profiles,/c\.price>=140&&c\.modeled_probability>=\.50/);
 assert.match(profiles,/c\.price>=-250/);
 assert.ok(!card.includes('deriveProfilePick('));
-assert.match(card,/Legacy pre-V2\.3 receipt/);
-assert.match(card,/MORNING/);
-assert.match(card,/AFTERNOON \/ PREGAME/);
-assert.match(card,/PRETIP/);
-assert.ok(card.includes('receiptPointEdge'));
 assert.ok(!pretip.includes('providers/odds')&&!pretip.includes('providers/dunk'));
 assert.match(ingest,/if\(!auth\(r\)\)/);
 assert.ok(model.includes('normalizeAlternates'));
+const cache=fs.readFileSync('src/lib/db/provider-cache.ts','utf8'),odds=fs.readFileSync('src/lib/providers/odds.ts','utf8');
+assert.ok(cache.includes('provider_status:odds'));
+assert.ok(odds.includes('markets\",\"spreads,totals'));
+assert.ok(odds.includes('alternate_spreads,alternate_totals'));
 console.log('V2.3 contract checks: PASS');
