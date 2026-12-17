@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+const cdf=x=>{const t=1/(1+.2316419*Math.abs(x)),d=.3989423*Math.exp(-x*x/2);let p=1-d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return x>=0?p:1-p};
+const prob=(market,side,point,margin,total)=>market==='SPREAD'?cdf(((side==='HOME'?margin:-margin)+point)/12):(side==='OVER'?1-cdf((point-total)/18):cdf((point-total)/18));
+const edge=(market,side,point,margin,total)=>market==='SPREAD'?(side==='HOME'?margin:-margin)+point:(side==='OVER'?total-point:point-total);
+assert.equal(edge('TOTAL','OVER',213.5,0,223.5),10);
+assert.ok(Math.abs(edge('TOTAL','OVER',226.5,0,231.7)-5.2)<1e-9);
+assert.equal(edge('TOTAL','UNDER',226.5,0,220),6.5);
+assert.ok(prob('SPREAD','AWAY',5.5,0,220)>.5);
+assert.ok(Math.abs(prob('SPREAD','AWAY',5.5,0,220)-prob('SPREAD','HOME',5.5,0,220))<1e-9);
+assert.ok(prob('SPREAD','AWAY',5.5,0,220)>prob('SPREAD','AWAY',1.5,0,220));
+console.log('V2.3 regression math: PASS');

@@ -1,6 +1,7 @@
 import type {
   DashboardResponse,
 } from "@/lib/types";
+import { getEspnInjuries } from "@/lib/providers/espn-injuries";
 
 
 // ==========================================================
@@ -1076,13 +1077,19 @@ function cleanDashboard(
 // ==========================================================
 
 import { getScheduleDashboard } from "@/lib/nba-schedule";
-import { enrichWithMorningModel } from "@/lib/nba-model";
 import { overlayStoredSnapshots } from "@/lib/db/snapshots";
 
 export async function getDashboardData():
 Promise<DashboardResponse> {
   const data = await getScheduleDashboard();
-  const liveGames = await enrichWithMorningModel(data.games);
-  const games = await overlayStoredSnapshots(liveGames);
-  return cleanDashboard({ ...data, api_version: "POSSESSION_ATLAS_V2", generated_at: new Date().toISOString(), games });
+  // V2.3 public dashboard is render-only for predictions and limited providers.
+  // ESPN injuries are free/current display context and do not mutate frozen prediction receipts.
+  let games = await overlayStoredSnapshots(data.games);
+  const injuryFeed = await getEspnInjuries().catch(() => ({ status: "UNAVAILABLE" as const, rows: [], fetched_at: new Date().toISOString() }));
+  if (injuryFeed.status !== "UNAVAILABLE") {
+    const normTeam=(v:string)=>v.toLowerCase().replace(/[^a-z0-9]/g,"");
+    const side=(team:string)=>{const rows=injuryFeed.rows.filter((r:any)=>normTeam(r.team??"")===normTeam(team));const out=rows.filter((r:any)=>/out|inactive/i.test(r.status??""));const uncertain=rows.filter((r:any)=>/questionable|doubtful|day.to.day/i.test(r.status??""));const map=(r:any)=>({player:r.player_name??r.name??null,team,status:r.status??null,injury_type:r.injury??null,return_date:r.expected_return??null});return {out:out.length,uncertain:uncertain.length,detail:{team,confirmed_out:out.map(map),uncertain_players:uncertain.map(map),data_status:rows.length?"AVAILABLE":"AVAILABLE_EMPTY",source:"ESPN",fetched_at:injuryFeed.fetched_at}};};
+    games=games.map((g:any)=>({...g,latest:{...g.latest,injuries:{away:side(g.away_team),home:side(g.home_team)}}}));
+  }
+  return cleanDashboard({ ...data, api_version: "POSSESSION_ATLAS_V2_3", generated_at: new Date().toISOString(), games });
 }

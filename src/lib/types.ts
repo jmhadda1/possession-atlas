@@ -33,7 +33,14 @@ export interface RiskWager {
   price: number | null;
 
   bookmaker: string | null;
+  /** Probability advantage in percentage points (legacy-compatible display field). */
   model_edge: number | null;
+  /** True cushion versus the selected line, in scoreboard points. */
+  model_edge_points?: number | null;
+  modeled_probability?: number | null;
+  implied_probability?: number | null;
+  probability_edge?: number | null;
+  source?: string | null;
 }
 
 export interface ProfileRecommendation {
@@ -231,6 +238,9 @@ export interface AlternateSpread {
 
   model_edge?: number | null;
   model_edge_points?: number | null;
+  modeled_probability?: number | null;
+  implied_probability?: number | null;
+  probability_edge?: number | null;
 }
 
 export interface AlternateTotal {
@@ -247,6 +257,9 @@ export interface AlternateTotal {
 
   model_edge?: number | null;
   model_edge_points?: number | null;
+  modeled_probability?: number | null;
+  implied_probability?: number | null;
+  probability_edge?: number | null;
 }
 
 export interface AlternateLinesSnapshot {

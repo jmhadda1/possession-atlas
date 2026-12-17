@@ -1,3 +1,3 @@
+import { jobAuthorized } from "@/lib/job-auth";
 import { NextRequest,NextResponse } from "next/server"; import { getScheduleDashboard } from "@/lib/nba-schedule"; import { enrichWithMorningModel } from "@/lib/nba-model"; import { storeGamesAndSnapshots } from "@/lib/db/snapshots";
-function auth(r:NextRequest){const s=process.env.CRON_SECRET;return !s||s==="change-this-before-deploying"||r.headers.get("authorization")===`Bearer ${s}`;}
-export async function GET(r:NextRequest){if(!auth(r))return NextResponse.json({error:"unauthorized"},{status:401});const slate=await getScheduleDashboard();const games=await enrichWithMorningModel(slate.games.filter(g=>+new Date(g.commence_time??0)>Date.now()),"AFTERNOON");return NextResponse.json({ok:true,...await storeGamesAndSnapshots(games,"AFTERNOON")});}
+export async function GET(r:NextRequest){if(!jobAuthorized(r))return NextResponse.json({error:"unauthorized"},{status:401});const slate=await getScheduleDashboard();const games=await enrichWithMorningModel(slate.games.filter(g=>+new Date(g.commence_time??0)>Date.now()),"AFTERNOON");return NextResponse.json({ok:true,...await storeGamesAndSnapshots(games,"AFTERNOON")});}

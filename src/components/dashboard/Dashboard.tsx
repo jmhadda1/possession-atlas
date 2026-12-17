@@ -63,7 +63,7 @@ export default function Dashboard({
   const topEdges = useMemo(() => data.games
     .map((game) => ({ game, wager: game.latest.risk_profiles[riskProfile] }))
     .filter((item) => item.wager?.actionable)
-    .sort((a, b) => (b.wager?.model_edge ?? 0) - (a.wager?.model_edge ?? 0))
+    .sort((a, b) => (b.wager?.model_edge_points ?? 0) - (a.wager?.model_edge_points ?? 0))
     .slice(0, 3), [data.games, riskProfile]);
 
   const demo =
@@ -167,7 +167,7 @@ export default function Dashboard({
                 <div key={game.game_id} className="rounded-2xl border border-emerald-500/15 bg-emerald-500/[0.045] p-4">
                   <div className="text-xs text-zinc-500">{game.away_team} @ {game.home_team}</div>
                   <div className="mt-2 font-semibold">{wager?.wager}</div>
-                  <div className="mt-1 text-sm text-emerald-400">{wager?.model_edge?.toFixed(1)} pt model edge</div>
+                  <div className="mt-1 text-sm text-emerald-400">{wager?.model_edge_points?.toFixed(1)} pt model edge</div>
                 </div>
               ))}
             </div>

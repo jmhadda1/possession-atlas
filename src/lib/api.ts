@@ -1,28 +1,2 @@
-import { mockDashboard } from "@/data/mock-dashboard";
 import type { DashboardResponse } from "@/lib/types";
-
-export async function getDashboard(): Promise<DashboardResponse> {
-  try {
-    const response = await fetch("/api/dashboard", {
-      cache: "no-store",
-    });
-
-    if (!response.ok) {
-      return mockDashboard;
-    }
-
-    const data = (await response.json()) as DashboardResponse;
-
-    if (
-      !data.success ||
-      !Array.isArray(data.games) ||
-      data.games.length === 0
-    ) {
-      return mockDashboard;
-    }
-
-    return data;
-  } catch {
-    return mockDashboard;
-  }
-}
+export async function getDashboard():Promise<DashboardResponse>{const response=await fetch("/api/dashboard",{cache:"no-store"});if(!response.ok)throw new Error(`Dashboard unavailable (${response.status})`);const data=await response.json() as DashboardResponse;if(!data.success||!Array.isArray(data.games))throw new Error("Dashboard returned an invalid payload");return data;}

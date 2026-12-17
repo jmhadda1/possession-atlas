@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+const profiles=fs.readFileSync('src/lib/model/profiles.ts','utf8'),card=fs.readFileSync('src/components/dashboard/GameCard.tsx','utf8'),ingest=fs.readFileSync('src/app/api/jobs/ingest/route.ts','utf8'),pretip=fs.readFileSync('src/lib/jobs/pretip.ts','utf8'),model=fs.readFileSync('src/lib/nba-model.ts','utf8');
+assert.match(profiles,/c\.price>=140&&c\.modeled_probability>=\.50/);
+assert.match(profiles,/c\.price>=-250/);
+assert.ok(!card.includes('deriveProfilePick('));
+assert.match(card,/Legacy pre-V2\.3 receipt/);
+assert.match(card,/MORNING/);
+assert.match(card,/AFTERNOON \/ PREGAME/);
+assert.match(card,/PRETIP/);
+assert.ok(card.includes('receiptPointEdge'));
+assert.ok(!pretip.includes('providers/odds')&&!pretip.includes('providers/dunk'));
+assert.match(ingest,/if\(!auth\(r\)\)/);
+assert.ok(model.includes('normalizeAlternates'));
+console.log('V2.3 contract checks: PASS');

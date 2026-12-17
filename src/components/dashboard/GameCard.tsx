@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 
 import Badge from "@/components/ui/Badge";
 
@@ -23,10 +23,8 @@ import {
 } from "@/lib/format";
 
 import type {
-  AlternateLinesSnapshot,
-  AlternateSpread,
-  AlternateTotal,
   DashboardGame,
+  DashboardSnapshot,
   InjuryCollection,
   InjuryPlayer,
   InjurySide,
@@ -73,16 +71,7 @@ type DerivedPick = {
   source: string;
 };
 
-type AltCandidate = {
-  market: "SPREAD" | "TOTAL";
-  team: string | null;
-  side: string | null;
-  point: number;
-  price: number;
-  sportsbook: string | null;
-  edge: number;
-  breakEven: number;
-};
+
 
 // ==========================================================
 // CONFIG
@@ -867,7 +856,7 @@ function displayEdge(
     risk?.model_edge !==
       undefined
   ) {
-    return risk.model_edge;
+    return risk.model_edge_points ?? risk.model_edge;
   }
 
   if (
@@ -1156,358 +1145,13 @@ function getModerateTotalSide(
 }
 
 // ==========================================================
-// ALTERNATE LINE SOURCE
-// ==========================================================
-
-function getAlternateLines(
-  game: DashboardGame
-): {
-  data:
-    | AlternateLinesSnapshot
-    | null;
-  source: string;
-} {
-  /*
-   * Use latest alternates when
-   * the latest snapshot has them.
-   */
-
-  const latest =
-    game.latest.alternate_lines;
-
-  if (
-    latest?.available &&
-    (
-      latest.spreads.length >
-        0 ||
-      latest.totals.length >
-        0
-    )
-  ) {
-    return {
-      data: latest,
-      source:
-        game.latest.type,
-    };
-  }
-
-  /*
-   * PRETIP snapshots may not contain
-   * the full alternate-line inventory.
-   *
-   * Fall back to PREGAME alternates.
-   */
-
-  const pregame =
-    game.snapshots.pregame
-      ?.alternate_lines;
-
-  if (
-    pregame?.available &&
-    (
-      pregame.spreads.length >
-        0 ||
-      pregame.totals.length >
-        0
-    )
-  ) {
-    return {
-      data: pregame,
-      source: "PREGAME",
-    };
-  }
-
-  return {
-    data: null,
-    source: "NONE",
-  };
-}
-
-// ==========================================================
-// MODEL EDGE
-// ==========================================================
-
-function calculateSpreadEdge(
-  game: DashboardGame,
-  team: string,
-  alternatePoint: number
-) {
-  /*
-   * IMPORTANT:
-   *
-   * Always use game.latest.model.
-   *
-   * That means:
-   *
-   * Morning only -> Morning model.
-   * PRETIP exists -> PRETIP model.
-   * PREGAME latest -> PREGAME model.
-   *
-   * We do NOT mix an old model projection
-   * with a new alternate-line decision.
-   */
-
-  const homeMargin =
-    game.latest.model
-      .home_margin;
-
-  const awayMargin =
-    game.latest.model
-      .away_margin;
-
-  if (
-    sameTeam(
-      team,
-      game.home_team
-    )
-  ) {
-    if (
-      homeMargin !== null
-    ) {
-      return Number(
-        (
-          homeMargin +
-          alternatePoint
-        ).toFixed(2)
-      );
-    }
-
-    if (
-      awayMargin !== null
-    ) {
-      return Number(
-        (
-          -awayMargin +
-          alternatePoint
-        ).toFixed(2)
-      );
-    }
-  }
-
-  if (
-    sameTeam(
-      team,
-      game.away_team
-    )
-  ) {
-    if (
-      awayMargin !== null
-    ) {
-      return Number(
-        (
-          awayMargin +
-          alternatePoint
-        ).toFixed(2)
-      );
-    }
-
-    if (
-      homeMargin !== null
-    ) {
-      return Number(
-        (
-          -homeMargin +
-          alternatePoint
-        ).toFixed(2)
-      );
-    }
-  }
-
-  return null;
-}
-
-function calculateTotalEdge(
-  game: DashboardGame,
-  side: string,
-  alternatePoint: number
-) {
-  const modelTotal =
-    game.latest.model.total;
-
-  if (
-    modelTotal === null
-  ) {
-    return null;
-  }
-
-  const upper =
-    side.toUpperCase();
-
-  if (
-    upper === "OVER"
-  ) {
-    return Number(
-      (
-        modelTotal -
-        alternatePoint
-      ).toFixed(2)
-    );
-  }
-
-  if (
-    upper === "UNDER"
-  ) {
-    return Number(
-      (
-        alternatePoint -
-        modelTotal
-      ).toFixed(2)
-    );
-  }
-
-  return null;
-}
-
-// ==========================================================
-// CANDIDATES
-// ==========================================================
-
-function spreadCandidates(
-  game: DashboardGame,
-  lines: AlternateSpread[],
-  team: string
-): AltCandidate[] {
-  const candidates:
-    AltCandidate[] = [];
-
-  for (
-    const line of lines
-  ) {
-    if (
-      !sameTeam(
-        line.team,
-        team
-      )
-    ) {
-      continue;
-    }
-
-    if (
-      line.point === null ||
-      line.point ===
-        undefined ||
-      line.price === null ||
-      line.price ===
-        undefined
-    ) {
-      continue;
-    }
-
-    const edge =
-      calculateSpreadEdge(
-        game,
-        team,
-        line.point
-      );
-
-    if (
-      edge === null
-    ) {
-      continue;
-    }
-
-    candidates.push({
-      market: "SPREAD",
-      team:
-        line.team ??
-        team,
-      side:
-        line.side ??
-        null,
-      point:
-        line.point,
-      price:
-        line.price,
-      sportsbook:
-        line.sportsbook ??
-        null,
-      edge,
-      breakEven:
-        impliedProbability(
-          line.price
-        ),
-    });
-  }
-
-  return candidates;
-}
-
-function totalCandidates(
-  game: DashboardGame,
-  lines: AlternateTotal[],
-  side: string
-): AltCandidate[] {
-  const candidates:
-    AltCandidate[] = [];
-
-  const target =
-    side.toUpperCase();
-
-  for (
-    const line of lines
-  ) {
-    if (
-      line.side?.toUpperCase() !==
-      target
-    ) {
-      continue;
-    }
-
-    if (
-      line.point === null ||
-      line.point ===
-        undefined ||
-      line.price === null ||
-      line.price ===
-        undefined
-    ) {
-      continue;
-    }
-
-    const edge =
-      calculateTotalEdge(
-        game,
-        target,
-        line.point
-      );
-
-    if (
-      edge === null
-    ) {
-      continue;
-    }
-
-    candidates.push({
-      market: "TOTAL",
-      team: null,
-      side:
-        line.side ??
-        target,
-      point:
-        line.point,
-      price:
-        line.price,
-      sportsbook:
-        line.sportsbook ??
-        null,
-      edge,
-      breakEven:
-        impliedProbability(
-          line.price
-        ),
-    });
-  }
-
-  return candidates;
-}
-
-// ==========================================================
 // MARKET MOVEMENT
 // ==========================================================
 
 function getMarketMovement(
   game: DashboardGame
 ) {
+  if (game.movement && typeof game.movement === "object") return game.movement as any;
   /*
    * Latest market.
    *
@@ -1534,7 +1178,7 @@ function getMarketMovement(
    */
 
   const pregame =
-    game.snapshots.pregame;
+    game.snapshots.morning ?? game.snapshots.pregame;
 
   const baselineSpread =
     pregame?.market
@@ -1677,613 +1321,6 @@ function getAdverseSpreadMovement(
   }
 
   return 0;
-}
-
-// ==========================================================
-// CONSERVATIVE SPREAD
-// ==========================================================
-
-function chooseConservativeSpread(
-  candidates:
-    AltCandidate[],
-  moderatePoint: number
-) {
-  const qualifying =
-    candidates
-      .filter(
-        (candidate) => {
-          const protection =
-            candidate.point -
-            moderatePoint;
-
-          return (
-            protection > 0 &&
-            protection <=
-              CONSERVATIVE_MOVE_LIMIT &&
-            candidate.edge >
-              0 &&
-            candidate.price >=
-              CONSERVATIVE_MAX_JUICE
-          );
-        }
-      )
-      .map(
-        (candidate) => {
-          const protection =
-            candidate.point -
-            moderatePoint;
-
-          return {
-            ...candidate,
-
-            score:
-              conservativeValueScore(
-                candidate.edge,
-                candidate.price,
-                protection
-              ),
-          };
-        }
-      )
-      .sort(
-        (a, b) =>
-          b.score -
-          a.score
-      );
-
-  return (
-    qualifying[0] ??
-    null
-  );
-}
-
-// ==========================================================
-// AGGRESSIVE SPREAD
-// ==========================================================
-
-function chooseAggressiveSpread(
-  game: DashboardGame,
-  candidates:
-    AltCandidate[],
-  moderatePoint: number,
-  moderateEdge: number,
-  moderatePrice:
-    | number
-    | null,
-  team: string
-) {
-  const adverseMarketMove =
-    getAdverseSpreadMovement(
-      game,
-      team
-    );
-
-  const qualifying =
-    candidates
-      .map(
-        (candidate) => {
-          const harderBy =
-            moderatePoint -
-            candidate.point;
-
-          const hitProbability =
-            estimatedHitProbability(
-              candidate.edge,
-              "SPREAD"
-            );
-
-          const breakEven =
-            impliedProbability(
-              candidate.price
-            );
-
-          const modelProbabilityEdge =
-            probabilityEdge(
-              hitProbability,
-              candidate.price
-            );
-
-          return {
-            ...candidate,
-
-            harderBy,
-
-            hitProbability,
-
-            breakEven,
-
-            probabilityEdge:
-              modelProbabilityEdge,
-
-            score:
-              aggressiveProbabilityScore(
-                hitProbability,
-                breakEven,
-                candidate.price,
-                adverseMarketMove
-              ),
-          };
-        }
-      )
-      .filter(
-        (candidate) =>
-          candidate.harderBy >
-            0 &&
-          candidate.price >=
-            AGGRESSIVE_MIN_PRICE &&
-          candidate.price <=
-            AGGRESSIVE_MAX_PRICE &&
-          candidate.hitProbability >=
-            AGGRESSIVE_MIN_HIT_PROBABILITY &&
-          candidate.probabilityEdge >=
-            AGGRESSIVE_MIN_PROBABILITY_EDGE
-      )
-      .sort(
-        (a, b) =>
-          b.score -
-          a.score
-      );
-
-  if (
-    qualifying.length >
-    0
-  ) {
-    return qualifying[0];
-  }
-
-  return null;
-}
-
-// ==========================================================
-// CONSERVATIVE TOTAL
-// ==========================================================
-
-function chooseConservativeTotal(
-  candidates:
-    AltCandidate[],
-  moderatePoint: number,
-  side: string
-) {
-  const upper =
-    side.toUpperCase();
-
-  const qualifying =
-    candidates
-      .filter(
-        (candidate) => {
-          const safer =
-            upper === "OVER"
-              ? candidate.point <
-                moderatePoint
-              : candidate.point >
-                moderatePoint;
-
-          const protection =
-            Math.abs(
-              candidate.point -
-                moderatePoint
-            );
-
-          return (
-            safer &&
-            protection > 0 &&
-            protection <=
-              CONSERVATIVE_MOVE_LIMIT &&
-            candidate.edge >
-              0 &&
-            candidate.price >=
-              CONSERVATIVE_MAX_JUICE
-          );
-        }
-      )
-      .map(
-        (candidate) => {
-          const protection =
-            Math.abs(
-              candidate.point -
-                moderatePoint
-            );
-
-          return {
-            ...candidate,
-
-            score:
-              conservativeValueScore(
-                candidate.edge,
-                candidate.price,
-                protection
-              ),
-          };
-        }
-      )
-      .sort(
-        (a, b) =>
-          b.score -
-          a.score
-      );
-
-  return (
-    qualifying[0] ??
-    null
-  );
-}
-
-// ==========================================================
-// AGGRESSIVE TOTAL
-// ==========================================================
-
-function chooseAggressiveTotal(
-  candidates:
-    AltCandidate[],
-  moderatePoint: number,
-  moderateEdge: number,
-  moderatePrice:
-    | number
-    | null,
-  side: string
-) {
-  const upper =
-    side.toUpperCase();
-
-  const qualifying =
-    candidates
-      .map(
-        (candidate) => {
-          const harder =
-            upper === "OVER"
-              ? candidate.point >
-                moderatePoint
-              : candidate.point <
-                moderatePoint;
-
-          const hitProbability =
-            estimatedHitProbability(
-              candidate.edge,
-              "TOTAL"
-            );
-
-          const breakEven =
-            impliedProbability(
-              candidate.price
-            );
-
-          const modelProbabilityEdge =
-            probabilityEdge(
-              hitProbability,
-              candidate.price
-            );
-
-          return {
-            ...candidate,
-
-            harder,
-
-            hitProbability,
-
-            breakEven,
-
-            probabilityEdge:
-              modelProbabilityEdge,
-
-            score:
-              aggressiveProbabilityScore(
-                hitProbability,
-                breakEven,
-                candidate.price,
-                0
-              ),
-          };
-        }
-      )
-      .filter(
-        (candidate) =>
-          candidate.harder &&
-          candidate.price >=
-            AGGRESSIVE_MIN_PRICE &&
-          candidate.price <=
-            AGGRESSIVE_MAX_PRICE &&
-          candidate.hitProbability >=
-            AGGRESSIVE_MIN_HIT_PROBABILITY &&
-          candidate.probabilityEdge >=
-            AGGRESSIVE_MIN_PROBABILITY_EDGE
-      )
-      .sort(
-        (a, b) =>
-          b.score -
-          a.score
-      );
-
-  if (
-    qualifying.length >
-    0
-  ) {
-    return qualifying[0];
-  }
-
-  return null;
-}
-// ==========================================================
-// DERIVE PROFILE PICK
-// ==========================================================
-
-function deriveProfilePick(
-  profile: RiskProfileKey,
-  game: DashboardGame,
-  moderateRisk:
-    | RiskWager
-    | null,
-  alternateLines:
-    | AlternateLinesSnapshot
-    | null,
-  alternateSource: string
-): DerivedPick | null {
-  if (
-    profile ===
-      "MODERATE" ||
-    !moderateRisk ||
-    !alternateLines
-  ) {
-    return null;
-  }
-
-  const market =
-    getModerateMarket(
-      moderateRisk
-    );
-
-  if (!market) {
-    return null;
-  }
-
-  /*
-   * Important for PREGAME structured
-   * risk objects:
-   *
-   * point may be null at the top level
-   * while the actual line exists inside
-   * the wager JSON.
-   */
-
-  const moderatePoint =
-    getRiskPoint(
-      moderateRisk
-    );
-
-  if (
-    moderatePoint === null
-  ) {
-    return null;
-  }
-
-  const moderatePrice =
-    getRiskPrice(
-      moderateRisk
-    );
-
-  let selected:
-    | AltCandidate
-    | null = null;
-
-  let description = "";
-
-  if (
-    market === "SPREAD"
-  ) {
-    const team =
-      getModerateTeam(
-        game,
-        moderateRisk
-      );
-
-    if (!team) {
-      return null;
-    }
-
-    const candidates =
-      spreadCandidates(
-        game,
-        alternateLines.spreads,
-        team
-      );
-
-    const calculatedModerateEdge =
-      calculateSpreadEdge(
-        game,
-        team,
-        moderatePoint
-      ) ?? 0;
-
-    const moderateEdge =
-      displayEdge(
-        moderateRisk,
-        calculatedModerateEdge
-      ) ??
-      calculatedModerateEdge;
-
-    if (
-      profile ===
-      "CONSERVATIVE"
-    ) {
-      selected =
-        chooseConservativeSpread(
-          candidates,
-          moderatePoint
-        );
-
-      description =
-        "Safer alternate on the same model side. The app uses the latest model projection, adds protection from the Moderate line, and caps the price at -250.";
-    } else {
-      selected =
-        chooseAggressiveSpread(
-          game,
-          candidates,
-          moderatePoint,
-          moderateEdge,
-          moderatePrice,
-          team
-        );
-
-      description =
-        "Higher-return alternate on the same model side. The app trades some model cushion for payout, keeps at least 1.5 points of calculated edge, and penalizes major market movement against the model side.";
-    }
-  }
-
-  if (
-    market === "TOTAL"
-  ) {
-    const side =
-      getModerateTotalSide(
-        moderateRisk
-      );
-
-    if (!side) {
-      return null;
-    }
-
-    const candidates =
-      totalCandidates(
-        game,
-        alternateLines.totals,
-        side
-      );
-
-    const calculatedModerateEdge =
-      calculateTotalEdge(
-        game,
-        side,
-        moderatePoint
-      ) ?? 0;
-
-    const moderateEdge =
-      displayEdge(
-        moderateRisk,
-        calculatedModerateEdge
-      ) ??
-      calculatedModerateEdge;
-
-    if (
-      profile ===
-      "CONSERVATIVE"
-    ) {
-      selected =
-        chooseConservativeTotal(
-          candidates,
-          moderatePoint,
-          side
-        );
-
-      description =
-        "Safer total on the same model side. The app uses the latest model projection, adds point protection from the Moderate total, and caps the price at -250.";
-    } else {
-      selected =
-        chooseAggressiveTotal(
-          candidates,
-          moderatePoint,
-          moderateEdge,
-          moderatePrice,
-          side
-        );
-
-      description =
-        "Higher-return total on the same model side. The app trades some model cushion for payout while preserving at least 1.5 points of calculated model edge.";
-    }
-  }
-
-  if (!selected) {
-    return null;
-  }
-
-  return {
-    profile,
-
-    label:
-      profile ===
-      "CONSERVATIVE"
-        ? "Safer Value Pick"
-        : "Higher-Return Value Pick",
-
-    description,
-
-    market:
-      selected.market,
-
-    team:
-      selected.team,
-
-    side:
-      selected.side,
-
-    point:
-      selected.point,
-
-    price:
-      selected.price,
-
-    sportsbook:
-      selected.sportsbook,
-
-    modelEdge:
-      selected.edge,
-
-    breakEven:
-      selected.breakEven,
-
-    valueScore:
-      profile ===
-      "CONSERVATIVE"
-        ? conservativeValueScore(
-            selected.edge,
-            selected.price,
-            Math.abs(
-              selected.point -
-                moderatePoint
-            )
-          )
-        : aggressiveValueScore(
-            displayEdge(
-              moderateRisk,
-              selected.edge
-            ) ??
-              selected.edge,
-            selected.edge,
-            moderatePrice,
-            selected.price,
-            market ===
-              "SPREAD" &&
-              selected.team
-              ? getAdverseSpreadMovement(
-                  game,
-                  selected.team
-                )
-              : 0
-          ),
-
-    source:
-      alternateSource,
-  };
-}
-
-function derivedPickText(
-  pick: DerivedPick
-) {
-  if (
-    pick.market ===
-    "SPREAD"
-  ) {
-    return `${
-      pick.team ?? ""
-    } ${signedLine(
-      pick.point
-    )}`;
-  }
-
-  return `${
-    pick.side?.toUpperCase() ??
-    ""
-  } ${formatNumber(
-    pick.point,
-    1
-  )}`;
 }
 
 // ==========================================================
@@ -2566,137 +1603,61 @@ export default function GameCard({
   const snapshot =
     game.latest;
 
-  /*
-   * Moderate remains the authoritative
-   * n8n/model recommendation.
-   */
-
-  const moderateRisk =
-    snapshot.risk_profiles
-      .MODERATE ??
-    null;
-
-  const alternateSource =
-    getAlternateLines(game);
-
-  const conservativePick =
-    useMemo(
-      () =>
-        deriveProfilePick(
-          "CONSERVATIVE",
-          game,
-          moderateRisk,
-          alternateSource.data,
-          alternateSource.source
-        ),
-      [
-        game,
-        moderateRisk,
-        alternateSource.data,
-        alternateSource.source,
-      ]
-    );
-
-  const aggressivePick =
-    useMemo(
-      () =>
-        deriveProfilePick(
-          "AGGRESSIVE",
-          game,
-          moderateRisk,
-          alternateSource.data,
-          alternateSource.source
-        ),
-      [
-        game,
-        moderateRisk,
-        alternateSource.data,
-        alternateSource.source,
-      ]
-    );
-
-  const derivedPick =
-    riskProfile ===
-    "CONSERVATIVE"
-      ? conservativePick
-      : riskProfile ===
-          "AGGRESSIVE"
-        ? aggressivePick
-        : null;
-
-  const isModerate =
-    riskProfile ===
-    "MODERATE";
-
-  const moderateUnavailable =
-    !moderateRisk ||
-    moderateRisk.status ===
-      "PRETIP_PROFILE_NOT_CALCULATED";
-
-  const derivedUnavailable =
-    !isModerate &&
-    !derivedPick;
-
-  const unavailable =
-    isModerate
-      ? moderateUnavailable
-      : derivedUnavailable;
-
-  const recommendation =
-    isModerate
-      ? statusLabel(
-          moderateRisk
-            ?.status ??
-            null
-        )
-      : derivedPick
-        ? "BET"
-        : "NO QUALIFYING LINE";
-
-  const wagerText =
-    isModerate
-      ? displayWager(
-          moderateRisk
-        )
-      : derivedPick
-        ? derivedPickText(
-            derivedPick
-          )
-        : riskProfile ===
-            "CONSERVATIVE"
-          ? "No qualifying safer alternate"
-          : "No qualifying higher-return alternate";
-
-  const wagerOdds =
-    isModerate
-      ? displayOdds(
-          moderateRisk
-        )
-      : derivedPick
-        ? formatAmericanOdds(
-            derivedPick.price
-          )
-        : "";
-
-  const bookmaker =
-    isModerate
-      ? displayBookmaker(
-          moderateRisk
-        )
-      : derivedPick
-          ?.sportsbook ??
-        null;
-
-  const displayedEdge =
-    isModerate
-      ? displayEdge(
-          moderateRisk,
-          snapshot.analyst.edge
-        )
-      : derivedPick
-          ?.modelEdge ??
-        null;
-
+  // V2.3: the backend snapshot is the single source of truth for every profile.
+  // The UI no longer re-derives Conservative/Aggressive picks.
+  const schemaVersion = Number((snapshot.diagnostics as any)?.schema_version ?? 1);
+  const legacySnapshot = schemaVersion < 2;
+  // V2.3 must not present legacy V2.2 alternate-profile receipts as if they were
+  // selected by the corrected V2.3 engine. Legacy snapshots did not persist the
+  // normalized alternate inventory or point-edge fields needed to verify them.
+  const selectedRisk = legacySnapshot && riskProfile !== "MODERATE"
+    ? null
+    : (snapshot.risk_profiles[riskProfile] ?? null);
+  const moderateRisk = snapshot.risk_profiles.MODERATE ?? null;
+  const isModerate = riskProfile === "MODERATE";
+  const unavailable = !selectedRisk || !selectedRisk.actionable;
+  const recommendation = statusLabel(selectedRisk?.status ?? null);
+  const wagerText = selectedRisk?.actionable
+    ? displayWager(selectedRisk)
+    : legacySnapshot && riskProfile !== "MODERATE"
+      ? "Legacy snapshot — V2.3 alternate profile unavailable"
+    : selectedRisk?.status === "ALTERNATES_UNAVAILABLE"
+      ? "Alternate market data unavailable"
+      : riskProfile === "CONSERVATIVE"
+        ? "No qualifying safer alternate"
+        : riskProfile === "AGGRESSIVE"
+          ? "No qualifying +140 alternate"
+          : "No qualifying line";
+  const wagerOdds = displayOdds(selectedRisk);
+  const bookmaker = displayBookmaker(selectedRisk);
+  const receiptPointEdge = (risk: RiskWager | null): number | null => {
+    if (!risk?.actionable || risk.point === null || !risk.market) return null;
+    if (typeof risk.model_edge_points === "number") return risk.model_edge_points;
+    // Compatibility for immutable pre-V2.3 receipts: recompute the point edge
+    // from the frozen wager and projection; never reinterpret old model_edge
+    // (which was probability advantage x100) as points.
+    if (risk.market === "TOTAL") {
+      if (snapshot.model.total === null) return null;
+      const side = (risk.wager ?? "").toUpperCase().startsWith("UNDER") ? "UNDER" : "OVER";
+      return side === "OVER" ? snapshot.model.total - risk.point : risk.point - snapshot.model.total;
+    }
+    const wagerTeam = (risk.wager ?? "").replace(/ [+-].*/, "").trim();
+    const selectedMargin = wagerTeam === game.home_team ? snapshot.model.home_margin : wagerTeam === game.away_team ? snapshot.model.away_margin : null;
+    return selectedMargin === null ? null : selectedMargin + risk.point;
+  };
+  const displayedEdge = receiptPointEdge(selectedRisk) ?? (legacySnapshot ? null : snapshot.analyst.edge ?? null);
+  const derivedPick: DerivedPick | null = !isModerate && selectedRisk?.actionable && selectedRisk.point !== null && selectedRisk.price !== null && selectedRisk.market
+    ? {profile:riskProfile,label:riskProfile,description:"Deterministic backend-selected profile wager.",market:selectedRisk.market as "SPREAD"|"TOTAL",team:selectedRisk.market==="SPREAD"?(selectedRisk.wager?.replace(/ [+-].*/,"")??null):null,side:selectedRisk.market==="TOTAL"?(selectedRisk.wager?.split(" ")[0]?.toUpperCase()??null):null,point:selectedRisk.point,price:selectedRisk.price,sportsbook:selectedRisk.bookmaker,modelEdge:receiptPointEdge(selectedRisk)??0,breakEven:selectedRisk.implied_probability??0,valueScore:selectedRisk.probability_edge??0,source:snapshot.type}
+    : null;
+  const derivedUnavailable = !isModerate && !selectedRisk?.actionable;
+  const backendDerived = (profile: RiskProfileKey): DerivedPick | null => {
+    if (legacySnapshot && profile !== "MODERATE") return null;
+    const r = snapshot.risk_profiles[profile];
+    if (!r?.actionable || r.point === null || r.price === null || !r.market) return null;
+    return {profile,label:profile,description:"Deterministic backend-selected profile wager.",market:r.market as "SPREAD"|"TOTAL",team:r.market==="SPREAD"?(r.wager?.replace(/ [+-].*/,"")??null):null,side:r.market==="TOTAL"?(r.wager?.split(" ")[0]?.toUpperCase()??null):null,point:r.point,price:r.price,sportsbook:r.bookmaker,modelEdge:receiptPointEdge(r)??0,breakEven:r.implied_probability??0,valueScore:r.probability_edge??0,source:snapshot.type};
+  };
+  const conservativePick = backendDerived("CONSERVATIVE");
+  const aggressivePick = backendDerived("AGGRESSIVE");
   const awayScore =
     snapshot.model
       .away_score;
@@ -3063,6 +2024,41 @@ export default function GameCard({
 
       {expanded && (
         <div className="border-t border-white/10 px-6 py-7 sm:px-8">
+          <div className="mb-8">
+            <SectionTitle icon={<LineChart size={16} />} title="Market snapshot" tone="blue" />
+            <div className="mt-4 grid gap-3 lg:grid-cols-3">
+              {[
+                ["MORNING", game.snapshots.morning],
+                ["AFTERNOON / PREGAME", game.snapshots.pregame],
+                ["PRETIP", game.snapshots.pretip],
+              ].map(([label, snap]) => {
+                const s = snap as DashboardSnapshot | null;
+                return (
+                  <div key={String(label)} className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-blue-300">{String(label)}</div>
+                    {s ? (
+                      <>
+                        <div className="mt-3 grid grid-cols-2 gap-3">
+                          <SmallStat label="HOME SPREAD" value={s.market.home_spread === null ? "Unavailable" : formatSigned(s.market.home_spread)} />
+                          <SmallStat label="TOTAL" value={s.market.market_total === null ? "Unavailable" : formatNumber(s.market.market_total)} />
+                        </div>
+                        <div className="mt-3 text-xs text-zinc-400">{s.market.provider ?? "Source unavailable"}</div>
+                        <div className="mt-1 text-[11px] text-zinc-600">{s.timestamp ? new Date(s.timestamp).toLocaleString() : "Timestamp unavailable"}</div>
+                        <div className="mt-2 text-[11px] text-zinc-500">Alternates: {s.alternate_lines?.available ? `${s.alternate_lines.spread_count} spreads · ${s.alternate_lines.total_count} totals` : s.alternate_lines?.status === "ALTERNATES_UNAVAILABLE" ? "unavailable" : "none stored"}</div>
+                      </>
+                    ) : (
+                      <div className="mt-3 text-sm text-zinc-600">No stored snapshot</div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {legacySnapshot && (
+              <div className="mt-3 rounded-lg border border-amber-500/15 bg-amber-500/[0.05] px-3 py-2 text-xs text-amber-200/80">
+                Legacy pre-V2.3 receipt: alternate-profile selections are hidden because normalized alternate inventory was not stored with this snapshot.
+              </div>
+            )}
+          </div>
 {/* MARKET MOVEMENT */}
 
 {marketMovement && (
@@ -3417,6 +2413,8 @@ export default function GameCard({
     </article>
   );
 }
+
+function derivedPickText(p:DerivedPick){return p.market==="SPREAD"?`${p.team} ${p.point>0?"+":""}${p.point}`:`${p.side?.[0]??""}${p.side?.slice(1).toLowerCase()??""} ${p.point}`;}
 
 // ==========================================================
 // UI
