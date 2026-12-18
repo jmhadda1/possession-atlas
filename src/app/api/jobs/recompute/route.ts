@@ -14,7 +14,7 @@ export async function GET(r:NextRequest){
   const games=await enrichWithMorningModel(eligible,"AFTERNOON");
   const valid=games.filter(g=>g.latest?.type==="AFTERNOON"&&g.latest?.model?.home_score!==null&&g.latest?.model?.away_score!==null);
   if(!valid.length) return NextResponse.json({ok:true,stored:0,reason:"NO_VALID_PREGAME_GAMES"});
-  const rows=valid.map(g=>({snapshot_key:`${g.game_id}:AFTERNOON:V241`,game_id:g.game_id,snapshot_type:"AFTERNOON",created_at:g.latest.timestamp??new Date().toISOString(),payload:{...g.latest,diagnostics:{...(g.latest.diagnostics as any),recomputed_pre_tip:true,supersedes_snapshot_type:"AFTERNOON"}}}));
+  const rows=valid.map(g=>({snapshot_key:`${g.game_id}:AFTERNOON:V242`,game_id:g.game_id,snapshot_type:"AFTERNOON",created_at:g.latest.timestamp??new Date().toISOString(),payload:{...g.latest,diagnostics:{...(g.latest.diagnostics as any),recomputed_pre_tip:true,supersedes_snapshot_type:"AFTERNOON"}}}));
   const inserted=await dbInsertIgnore("prediction_snapshots",rows,"snapshot_key");
-  return NextResponse.json({ok:true,model_version:"POSSESSION_ATLAS_V2_4_1",eligible:eligible.length,stored:Array.isArray(inserted)?inserted.length:0,provider_bundle:"4PM_STORED",external_paid_provider_calls:0});
+  return NextResponse.json({ok:true,model_version:"POSSESSION_ATLAS_V2_4_2",eligible:eligible.length,stored:Array.isArray(inserted)?inserted.length:0,provider_bundle:"4PM_STORED",external_paid_provider_calls:0});
 }
