@@ -12,7 +12,7 @@ function harder(c:Candidate,base:Candidate){if(!sameBetFamily(c,base))return fal
 export function chooseProfiles(game:DashboardGame,standard:Candidate[],alternates:Candidate[],alternatesAvailable:boolean):Record<RiskProfileKey,RiskWager>{
  const moderate=rank(standard.filter(c=>c.price>=-160&&c.price<=130&&c.modeled_probability>=.55&&c.probability_edge>=.02))[0];
  if(!moderate)return {CONSERVATIVE:NO(standard.length?"NO_QUALIFYING_LINE":"WAIT_FOR_MARKET"),MODERATE:NO(standard.length?"NO_QUALIFYING_LINE":"WAIT_FOR_MARKET"),AGGRESSIVE:NO(alternatesAvailable?"NO_QUALIFYING_LINE":"ALTERNATES_UNAVAILABLE")};
- const conservative=rank(alternates.filter(c=>safer(c,moderate)&&c.price>=-250&&c.modeled_probability>=.57&&c.probability_edge>=.005&&Math.abs(c.point-moderate.point)>=1))[0];
+ const conservative=rank(alternates.filter(c=>safer(c,moderate)&&c.price>=-275&&c.price<=-150&&c.modeled_probability>=.60&&c.probability_edge>=.005&&(c.price>=-250||c.modeled_probability>=.74)&&Math.abs(c.point-moderate.point)>=1))[0];
  const aggressive=rank(alternates.filter(c=>harder(c,moderate)&&c.price>=140&&c.modeled_probability>=.50&&c.probability_edge>=.005&&Math.abs(c.point-moderate.point)>=1))[0];
  return {CONSERVATIVE:conservative?receipt(game,conservative):NO(alternatesAvailable?"NO_QUALIFYING_LINE":"ALTERNATES_UNAVAILABLE"),MODERATE:receipt(game,moderate),AGGRESSIVE:aggressive?receipt(game,aggressive):NO(alternatesAvailable?"NO_QUALIFYING_LINE":"ALTERNATES_UNAVAILABLE")};
 }

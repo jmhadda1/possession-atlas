@@ -77,7 +77,7 @@ type DerivedPick = {
 // CONFIG
 // ==========================================================
 
-const CONSERVATIVE_MAX_JUICE = -250;
+const CONSERVATIVE_MAX_JUICE = -275;
 
 /*
  * ==========================================================
@@ -1952,7 +1952,7 @@ export default function GameCard({
               {riskProfile ===
               "AGGRESSIVE"
                 ? "No +140 or better alternate retained at least a 50% estimated hit probability and sufficient value over the sportsbook break-even rate."
-                : "No safer alternate met the positive-edge requirement within the -250 price cap."}
+                : "No safer alternate met the positive-edge requirement in the -150 to -275 protection band (prices below -250 require especially high modeled probability)."}
             </div>
           )}
 
@@ -2341,8 +2341,10 @@ export default function GameCard({
               recommendation.
               Conservative buys
               additional protection
-              with price capped at
-              -250. Aggressive targets
+              in a -150 to -275
+              protection band; prices
+              below -250 require especially
+              high modeled probability. Aggressive targets
               +140 or better alternate
               lines where the model
               still estimates at least

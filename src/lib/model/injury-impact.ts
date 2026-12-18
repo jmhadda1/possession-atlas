@@ -10,6 +10,6 @@ export function teamInjuryImpact(rows:any[]|null,team:string,abbr:string):TeamIn
  const players:InjuryImpactPlayer[]=[];
  for(const r of matching){const weight=statusWeight(r.status);if(!weight)continue;const player=String(r.player_name??r.name??"Unknown");const rec=(impactIndex as Record<string,any>)[norm(player)];const score=rec?.impact??null;
    // Rating score ranks importance; map to a conservative bounded scoreboard-point absence impact.
-   const full=score===null?.35:clamp(.25+(score-50)*.055,.25,3.25);const points=Number((full*weight).toFixed(2));players.push({player,status:r.status??null,points,matched:Boolean(rec),impact_score:score});}
- players.sort((a,b)=>b.points-a.points);return {points:Number(clamp(players.reduce((s,p)=>s+p.points,0),0,5.5).toFixed(2)),players};
+   const full=score===null?.30:clamp(.20+(score-50)*.050,.20,3.00);const points=Number((full*weight*.72).toFixed(2));players.push({player,status:r.status??null,points,matched:Boolean(rec),impact_score:score});}
+ players.sort((a,b)=>b.points-a.points);return {points:Number(clamp(players.reduce((s,p)=>s+p.points,0),0,4.0).toFixed(2)),players};
 }
