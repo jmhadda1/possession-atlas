@@ -3,6 +3,7 @@ import { loadProviderData } from "@/lib/db/provider-cache";
 import { getEspnInjuries } from "@/lib/providers/espn-injuries";
 import { standardCandidates, alternateCandidates, normalizeAlternates } from "@/lib/model/market";
 import { chooseProfiles } from "@/lib/model/profiles";
+import { teamInjuryImpact } from "@/lib/model/injury-impact";
 
 const ESPN_TEAM_SCHEDULE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams";
 
@@ -61,11 +62,11 @@ function marketSummary(game:DashboardGame,item:any){
 }
 
 const TEAM_ABBREV:Record<string,string>={"atlanta hawks":"ATL","boston celtics":"BOS","brooklyn nets":"BKN","charlotte hornets":"CHA","chicago bulls":"CHI","cleveland cavaliers":"CLE","dallas mavericks":"DAL","denver nuggets":"DEN","detroit pistons":"DET","golden state warriors":"GSW","houston rockets":"HOU","indiana pacers":"IND","la clippers":"LAC","los angeles clippers":"LAC","los angeles lakers":"LAL","memphis grizzlies":"MEM","miami heat":"MIA","milwaukee bucks":"MIL","minnesota timberwolves":"MIN","new orleans pelicans":"NOP","new york knicks":"NYK","oklahoma city thunder":"OKC","orlando magic":"ORL","philadelphia 76ers":"PHI","phoenix suns":"PHX","portland trail blazers":"POR","sacramento kings":"SAC","san antonio spurs":"SAS","toronto raptors":"TOR","utah jazz":"UTA","washington wizards":"WAS"};
-function injurySide(team:string, rows:any[]|null, source:string, status:string):InjurySide{
+function injurySide(team:string, rows:any[]|null, source:string, status:string, impacts?:{players:Array<{player:string;points:number;impact_score:number|null}>;points:number}):InjurySide{
  if(status==="UNAVAILABLE"||rows===null) return {out:0,uncertain:0,detail:{data_status:"UNAVAILABLE",source} as any};
  const abbr=TEAM_ABBREV[team.toLowerCase()]??""; const matching=rows.filter(r=>norm(r.team??"")===norm(team)||String(r.team_abbrev??r.team??"").toUpperCase()===abbr);
  const out=matching.filter(r=>/out|inactive/i.test(r.status??"")); const uncertain=matching.filter(r=>/questionable|doubtful|day.to.day|uncertain/i.test(r.status??""));
- const map=(r:any)=>({player:r.player_name??r.name??null,team,status:r.status??null,injury_type:r.injury??null,return_date:r.expected_return??null});
+ const map=(r:any)=>{const player=r.player_name??r.name??null;const hit=impacts?.players.find(p=>norm(p.player)===norm(String(player??"")));return {player,team,status:r.status??null,injury_type:r.injury??null,return_date:r.expected_return??null,injury_impact:hit?.points??0,impact_score:hit?.impact_score??null};};
  return {out:out.length,uncertain:uncertain.length,detail:{team,confirmed_out:out.map(map),uncertain_players:uncertain.map(map),data_status:matching.length?"AVAILABLE":"AVAILABLE_EMPTY",source} as any};
 }
 function espnPretipCandidates(game:DashboardGame, modelMargin:number, modelTotal:number){
@@ -78,7 +79,7 @@ function espnPretipCandidates(game:DashboardGame, modelMargin:number, modelTotal
 }
 
 export async function enrichWithMorningModel(games:DashboardGame[], snapshotType:"MORNING"|"AFTERNOON"|"PRETIP"="MORNING"):Promise<DashboardGame[]>{
- const provider=await loadProviderData(); const allMarkets=provider.odds;
+ const provider=await loadProviderData(snapshotType==="MORNING"?"10AM":snapshotType==="AFTERNOON"?"4PM":undefined); const allMarkets=provider.odds;
  const espnInj=await getEspnInjuries({fresh:snapshotType==="PRETIP"});
  const injuryRows=espnInj.status!=="UNAVAILABLE"?espnInj.rows:provider.injuries; const injurySource=espnInj.status!=="UNAVAILABLE"?"ESPN":provider.injuries?"DUNKAPI":"UNAVAILABLE"; const injuryStatus=espnInj.status!=="UNAVAILABLE"?espnInj.status:provider.injuries?"AVAILABLE":"UNAVAILABLE";
  return Promise.all(games.map(async game=>{
@@ -87,7 +88,8 @@ export async function enrichWithMorningModel(games:DashboardGame[], snapshotType
    const [away,home]=await Promise.all([teamProfile(ids.away,game.commence_time??new Date().toISOString()),teamProfile(ids.home,game.commence_time??new Date().toISOString())]);
    const awayOff=.72*away.ppg+.28*away.last5Ppg,homeOff=.72*home.ppg+.28*home.last5Ppg,awayDef=.72*away.papg+.28*away.last5Papg,homeDef=.72*home.papg+.28*home.last5Papg;
    let awayScore=(awayOff+homeDef)/2,homeScore=(homeOff+awayDef)/2+1.6; const rest=(home.restDays??1)-(away.restDays??1);homeScore+=clamp(rest*.35,-1.4,1.4);awayScore-=clamp(rest*.2,-.8,.8);
-   const margin=homeScore-awayScore,total=homeScore+awayScore,sample=Math.min(away.games,home.games),confidence=clamp(52+Math.min(sample,30)*.7-Math.abs(rest)*1.2,48,78);
+   const baseAwayScore=awayScore,baseHomeScore=homeScore; const awayImpact=teamInjuryImpact(injuryRows,game.away_team,TEAM_ABBREV[game.away_team.toLowerCase()]??""); const homeImpact=teamInjuryImpact(injuryRows,game.home_team,TEAM_ABBREV[game.home_team.toLowerCase()]??""); awayScore-=awayImpact.points; homeScore-=homeImpact.points;
+   const margin=homeScore-awayScore,total=homeScore+awayScore,sample=Math.min(away.games,home.games),confidence=clamp(52+Math.min(sample,30)*.7-Math.abs(rest)*1.2-(awayImpact.points+homeImpact.points)*.35,46,78);
    const oddsItem=allMarkets.find((x:any)=>norm(x.home_team??"")===norm(game.home_team)&&norm(x.away_team??"")===norm(game.away_team)); const summary=marketSummary(game,oddsItem); const altRaw=oddsItem?provider.alternates?.[oddsItem.id]:null;
    const normalizedAlts=normalizeAlternates(game,altRaw,margin,total,oddsItem?.id??null); let standards=standardCandidates(game,oddsItem,margin,total);
    if(snapshotType==="PRETIP"||!standards.length){const fresh=espnPretipCandidates(game,margin,total);if(fresh.length)standards=fresh;}
@@ -100,10 +102,10 @@ export async function enrichWithMorningModel(games:DashboardGame[], snapshotType
     alternate_lines:normalizedAlts,risk_profiles:rp,
     analyst:{selected_risk_profile:"MODERATE",recommendation:best?"BET":standards.length?"NO_BET":"WAIT_FOR_UPDATE",market:best?.market??null,side:best?.wager??null,line:best?.point??null,edge:best?.model_edge_points??null,confidence:confidence>=68?"HIGH":confidence>=58?"MEDIUM":"LOW",reasoning:best?`Deterministic projection shows a ${best.model_edge_points}-point cushion versus the selected line; probability advantage is ${best.model_edge} percentage points.`:"No market edge currently clears the selected risk threshold."},
     judge:{verdict:confidence>=55?"MODEL_READY":"LOW_CONFIDENCE",score:round(confidence,1),human_review:false},
-    why_this_pick:[`Projected score: ${game.away_team} ${round(awayScore)} – ${game.home_team} ${round(homeScore)}.`,`Projection blends season scoring, recent form, opponent scoring allowed, home court, and rest.`,marketProvider?`Market source: ${marketProvider}.`:`Sportsbook market unavailable; projection remains market-independent.`],
-    injuries:{away:injurySide(game.away_team,injuryRows,injurySource,injuryStatus),home:injurySide(game.home_team,injuryRows,injurySource,injuryStatus)},
+    why_this_pick:[`Projected score: ${game.away_team} ${round(awayScore)} – ${game.home_team} ${round(homeScore)}.`,`Projection blends season scoring, recent form, opponent scoring allowed, home court, rest, and current injury impact.`,`Injury adjustment: ${game.away_team} -${awayImpact.points.toFixed(1)} pts; ${game.home_team} -${homeImpact.points.toFixed(1)} pts.`,marketProvider?`Market source: ${marketProvider}.`:`Sportsbook market unavailable; projection remains market-independent.`],
+    injuries:{away:injurySide(game.away_team,injuryRows,injurySource,injuryStatus,awayImpact),home:injurySide(game.home_team,injuryRows,injurySource,injuryStatus,homeImpact)},
     warnings:[...(marketProvider?[]:["Sportsbook data unavailable; projection remains active without market edges."]),...(injuryStatus==="UNAVAILABLE"?["Injury data unavailable; no zero-injury assumption was made."]:[])],
-    diagnostics:{team_profiles:{away,home},model_version:"POSSESSION_ATLAS_V2_3",schema_version:2,injury_source:injurySource,injury_fetched_at:espnInj.fetched_at,odds_fetched_at:provider.oddsFetchedAt,market_books:summary.books} as any};
+    diagnostics:{team_profiles:{away,home},model_version:"POSSESSION_ATLAS_V2_4",schema_version:4,injury_source:injurySource,injury_fetched_at:espnInj.fetched_at,injury_adjustment:{base_projection:{away:round(baseAwayScore),home:round(baseHomeScore)},away:awayImpact,home:homeImpact,adjusted_projection:{away:round(awayScore),home:round(homeScore)}},odds_fetched_at:provider.oddsFetchedAt,alternates_fetched_at:provider.alternatesFetchedAt,provider_slot:snapshotType==="MORNING"?"10AM":snapshotType==="AFTERNOON"?"4PM":"LATEST",market_books:summary.books} as any};
    const recs=Object.fromEntries((Object.keys(rp) as RiskProfileKey[]).map(k=>[k,{morning:snapshotType==="MORNING"?rp[k]:null,latest:rp[k],latest_calculated:true,effective:rp[k],effective_source:snapshotType}])) as DashboardGame["profile_recommendations"];
    const clean={...game,latest_snapshot_type:snapshotType,latest:snap,snapshots:{...game.snapshots,...(snapshotType==="MORNING"?{morning:snap}:snapshotType==="AFTERNOON"?{pregame:snap}:{pretip:snap})},profile_recommendations:recs,snapshot_count:1}; delete (clean as any).__team_ids;delete (clean as any).__espn_market;return clean;
   }catch(error){const clean={...game};delete (clean as any).__team_ids;clean.latest={...clean.latest,warnings:[...clean.latest.warnings,`Model data unavailable: ${error instanceof Error?error.message:"unknown error"}`]};return clean;}

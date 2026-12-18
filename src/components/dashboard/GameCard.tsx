@@ -2913,6 +2913,12 @@ function InjuryPlayerRow({
               MPG
             </span>
           )}
+
+          {player.impactScore !== null && player.impactScore > 0 && (
+            <span className="text-violet-300">
+              -{formatNumber(player.impactScore, 2)} model pts
+            </span>
+          )}
         </div>
       </div>
 
