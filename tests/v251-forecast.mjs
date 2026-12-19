@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const route=fs.readFileSync("src/app/api/jobs/forecast/route.ts","utf8");
+const model=fs.readFileSync("src/lib/nba-model.ts","utf8");
+const snaps=fs.readFileSync("src/lib/db/snapshots.ts","utf8");
+assert.ok(route.includes('"MODEL_OPEN"'));
+assert.ok(route.includes('provider_policy: "ESPN_FREE_ONLY"'));
+assert.ok(!route.includes('providers/odds')&&!route.includes('providers/dunk')&&!route.includes('loadProviderData'));
+assert.ok(model.includes('const forecastOnly=snapshotType==="MODEL_OPEN"'));
+assert.ok(model.includes('forecastOnly?{odds:[],alternates:{},injuries:null'));
+assert.ok(model.includes('"WAIT_FOR_MARKET"'));
+assert.ok(snaps.includes('forecast=newest("MODEL_OPEN")'));
+assert.ok(snaps.includes('pretip??afternoon??morning??forecast'));
+console.log("V2.5.1 free-only model forecast checks: PASS");
