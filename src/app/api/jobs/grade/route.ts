@@ -1,3 +1,4 @@
+export const maxDuration=60;
 import { jobAuthorized } from "@/lib/job-auth";
 import { NextRequest, NextResponse } from "next/server";
 import { gradeCompletedSnapshots } from "@/lib/results/grader";

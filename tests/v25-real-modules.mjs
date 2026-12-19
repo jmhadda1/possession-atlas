@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {projectTeamStrength} from '../src/lib/model/team-strength.ts';
+import {nbaSeasonEndYear} from '../src/lib/model/season.ts';
+const p=(ppg,papg,margin,g=30,lastP=ppg,lastA=papg)=>({games:g,ppg,papg,margin,last10Ppg:lastP,last10Papg:lastA,last10Margin:margin,restDays:1});
+const avg=projectTeamStrength(p(114.5,114.5,0),p(114.5,114.5,0));assert.ok(avg.total>=225&&avg.total<=233);assert.ok(avg.homeMargin>1&&avg.homeMargin<4);
+const fast=projectTeamStrength(p(122,122,0),p(121,123,-2));assert.ok(fast.total>=240&&fast.total<255);
+const extreme=projectTeamStrength(p(126,125,1),p(125,126,-1));assert.ok(extreme.total>=250&&extreme.total<265);
+const slow=projectTeamStrength(p(104,104,0),p(105,103,2));assert.ok(slow.total>=198&&slow.total<=215);
+const mismatch=projectTeamStrength(p(106,122,-16),p(124,106,18));assert.ok(mismatch.homeMargin>=20);
+const early=projectTeamStrength(p(126,125,1,5),p(125,126,-1,5));assert.ok(Math.abs(early.total-229)<Math.abs(extreme.total-229),'small samples must shrink harder');
+for(const [d,y] of [['2026-10-01',2027],['2026-12-31',2027],['2027-01-01',2027],['2027-06-30',2027],['2027-07-01',2028]])assert.equal(nbaSeasonEndYear(d),y);
+console.log('V2.5 real-module projection/season checks: PASS');

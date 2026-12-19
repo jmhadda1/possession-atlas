@@ -26,6 +26,7 @@ export interface RiskWager {
   actionable: boolean;
 
   market: string | null;
+  side?: string | null;
   wager: string | null;
   line_type: string | null;
 

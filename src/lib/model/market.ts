@@ -1,6 +1,7 @@
 import type { DashboardGame, AlternateLinesSnapshot } from "@/lib/types";
 import { modeledProbability, pointEdge, probabilityEdge, round, type MarketKind, type MarketSide } from "@/lib/model/math";
 
+const validAmericanPrice=(v:any)=>{if(v===null||v===undefined||v==="")return false;const n=Number(v);return Number.isFinite(n)&&(n<=-100||n>=100);};
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"").replace("laclippers","losangelesclippers");
 export type Candidate={market:MarketKind;side:MarketSide;team:string|null;point:number;price:number;sportsbook:string;bookmaker_key:string|null;line_type:"BOOK_QUOTE"|"ALTERNATE";modeled_probability:number;implied_probability:number;probability_edge:number;model_edge_points:number};
 
@@ -12,8 +13,8 @@ export function standardCandidates(game:DashboardGame, item:any, modelMargin:num
  const out:Candidate[]=[];
  for(const b of item?.bookmakers??[]){
   for(const m of b.markets??[]){
-   if(m.key==="spreads") for(const o of m.outcomes??[]){const p=Number(o.point),price=Number(o.price);if(!Number.isFinite(p)||!Number.isFinite(price))continue;const home=norm(o.name??"")===norm(game.home_team);const away=norm(o.name??"")===norm(game.away_team);if(!home&&!away)continue;out.push(candidate(game,"SPREAD",home?"HOME":"AWAY",o.name,p,price,b.title??b.key,b.key??null,"BOOK_QUOTE",modelMargin,modelTotal));}
-   if(m.key==="totals") for(const o of m.outcomes??[]){const p=Number(o.point),price=Number(o.price),s=String(o.name??"").toUpperCase();if(!Number.isFinite(p)||!Number.isFinite(price)||!["OVER","UNDER"].includes(s))continue;out.push(candidate(game,"TOTAL",s as MarketSide,null,p,price,b.title??b.key,b.key??null,"BOOK_QUOTE",modelMargin,modelTotal));}
+   if(m.key==="spreads") for(const o of m.outcomes??[]){const p=Number(o.point),price=Number(o.price);if(!Number.isFinite(p)||!validAmericanPrice(o.price))continue;const home=norm(o.name??"")===norm(game.home_team);const away=norm(o.name??"")===norm(game.away_team);if(!home&&!away)continue;out.push(candidate(game,"SPREAD",home?"HOME":"AWAY",o.name,p,price,b.title??b.key,b.key??null,"BOOK_QUOTE",modelMargin,modelTotal));}
+   if(m.key==="totals") for(const o of m.outcomes??[]){const p=Number(o.point),price=Number(o.price),s=String(o.name??"").toUpperCase();if(!Number.isFinite(p)||!validAmericanPrice(o.price)||!["OVER","UNDER"].includes(s))continue;out.push(candidate(game,"TOTAL",s as MarketSide,null,p,price,b.title??b.key,b.key??null,"BOOK_QUOTE",modelMargin,modelTotal));}
   }
  }
  return out;
@@ -22,7 +23,7 @@ export function alternateCandidates(game:DashboardGame, raw:any, modelMargin:num
  const out:Candidate[]=[]; if(!raw||raw.error)return out;
  for(const b of raw?.bookmakers??[]) for(const m of b.markets??[]){
   if(!["alternate_spreads","alternate_totals"].includes(m.key))continue;
-  for(const o of m.outcomes??[]){const p=Number(o.point),price=Number(o.price);if(!Number.isFinite(p)||!Number.isFinite(price))continue;if(m.key==="alternate_spreads"){const home=norm(o.name??"")===norm(game.home_team),away=norm(o.name??"")===norm(game.away_team);if(!home&&!away)continue;out.push(candidate(game,"SPREAD",home?"HOME":"AWAY",o.name,p,price,b.title??b.key,b.key??null,"ALTERNATE",modelMargin,modelTotal));}else{const s=String(o.name??"").toUpperCase();if(!["OVER","UNDER"].includes(s))continue;out.push(candidate(game,"TOTAL",s as MarketSide,null,p,price,b.title??b.key,b.key??null,"ALTERNATE",modelMargin,modelTotal));}}
+  for(const o of m.outcomes??[]){const p=Number(o.point),price=Number(o.price);if(!Number.isFinite(p)||!validAmericanPrice(o.price))continue;if(m.key==="alternate_spreads"){const home=norm(o.name??"")===norm(game.home_team),away=norm(o.name??"")===norm(game.away_team);if(!home&&!away)continue;out.push(candidate(game,"SPREAD",home?"HOME":"AWAY",o.name,p,price,b.title??b.key,b.key??null,"ALTERNATE",modelMargin,modelTotal));}else{const s=String(o.name??"").toUpperCase();if(!["OVER","UNDER"].includes(s))continue;out.push(candidate(game,"TOTAL",s as MarketSide,null,p,price,b.title??b.key,b.key??null,"ALTERNATE",modelMargin,modelTotal));}}
  }
  return out;
 }

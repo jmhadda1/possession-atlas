@@ -14,6 +14,6 @@ export async function GET(r:NextRequest){
  if(odds){try{const result=await getAlternateMarkets(odds);alternates=result.data;statuses.alternates={status:result.meta.successful?"fresh":result.meta.events?"error":"empty",...result.meta,...(!result.meta.successful&&result.meta.failed?{error:"ALL_ALTERNATE_EVENTS_FAILED"}:{})};}catch(e){statuses.alternates={status:"error",error:e instanceof Error?e.message:"ALTERNATES_ERROR"};}}
  else statuses.alternates={status:"not_run",error:"STANDARD_ODDS_UNAVAILABLE"};
  try{injuries=await getDunkInjuries();statuses.injuries={status:injuries.length?"fresh":"empty",count:injuries.length};}catch(e){statuses.injuries={status:"error",error:e instanceof Error?e.message:"DUNK_ERROR"};}
- if(!odds&&!injuries){await saveProviderBundle({fetched_at,slot,statuses});return NextResponse.json({ok:false,error:"ALL_PROVIDERS_FAILED",statuses},{status:502});}
+ if(!odds&&!injuries){return NextResponse.json({ok:false,error:"ALL_PROVIDERS_FAILED",statuses,slot_consumed:false},{status:502});}
  const stored=await saveProviderBundle({fetched_at,slot,odds,alternates,injuries,statuses}); return NextResponse.json({ok:true,slot,fetched_at,games:odds?.length??0,alternate_events:alternates?Object.keys(alternates).length:0,injuries:injuries?.length??0,statuses,...stored});
 }
