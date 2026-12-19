@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+const route=fs.readFileSync("src/app/api/jobs/forecast/route.ts","utf8");
+const migration=fs.readFileSync("supabase/004_v251_model_open.sql","utf8");
+assert.ok(route.includes('stage: "STORE"'));
+assert.ok(route.includes('paid_provider_calls: 0'));
+assert.ok(route.includes('status: failures.length ? "partial_success" : "success"'));
+assert.ok(route.includes('migration_required'));
+assert.ok(route.includes('getScheduleDashboard({ fresh: true })'));
+assert.ok(migration.includes("'MODEL_OPEN'"));
+assert.ok(migration.includes("'MORNING','AFTERNOON','PRETIP'"));
+console.log("V2.5.1a forecast storage/diagnostics checks: PASS");
