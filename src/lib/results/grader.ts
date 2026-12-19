@@ -1,6 +1,6 @@
 import { dbConfigured, dbSelect, dbUpsert, dbInsertIgnore } from "@/lib/db/supabase";
 import type { RiskProfileKey, RiskWager } from "@/lib/types";
-const ESPN_SUMMARY="https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary";const profiles:RiskProfileKey[]=["CONSERVATIVE","MODERATE","AGGRESSIVE"];const CURRENT_MODEL="POSSESSION_ATLAS_V2_5";
+const ESPN_SUMMARY="https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary";const profiles:RiskProfileKey[]=["CONSERVATIVE","MODERATE","AGGRESSIVE"];const CURRENT_MODEL="POSSESSION_ATLAS_V2_5_2";
 function norm(s:string){return s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"").replace("laclippers","losangelesclippers");}
 export function gradeWager(w:RiskWager,away:number,home:number,awayTeam:string,homeTeam:string):"WIN"|"LOSS"|"PUSH"|"NO_ACTION"{
  if(!w?.actionable||w.point===null||!w.market)return "NO_ACTION";

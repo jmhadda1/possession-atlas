@@ -1741,6 +1741,11 @@ export default function GameCard({
         ? "border-amber-500/25 shadow-[0_20px_80px_rgba(245,158,11,.06)]"
         : "border-blue-500/15 shadow-[0_20px_80px_rgba(59,130,246,.04)]";
 
+  const atlasDiag = snapshot.diagnostics as any;
+  const atlasProfiles = atlasDiag?.team_profiles;
+  const atlasStrength = atlasDiag?.team_strength;
+  const atlasRotation = atlasDiag?.injury_adjustment?.rotation;
+
   return (
     <article
       className={`overflow-hidden rounded-2xl border bg-[#0d1117] ${cardAccent}`}
@@ -2178,6 +2183,41 @@ export default function GameCard({
     </div>
   </div>
 )}
+
+     {/* ATLAS INTELLIGENCE */}
+     {atlasProfiles && atlasStrength && (
+       <div className="mb-8 rounded-2xl border border-blue-500/15 bg-blue-500/[0.035] p-5">
+         <div className="mb-4 flex items-center justify-between gap-3">
+           <div>
+             <div className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-300">Atlas intelligence</div>
+             <div className="mt-1 text-sm text-zinc-400">How schedule, venue and rotation context shaped the independent margin.</div>
+           </div>
+           <div className="rounded-full border border-zinc-700 px-3 py-1 text-xs text-zinc-400">V2.5.2</div>
+         </div>
+         <div className="grid gap-3 md:grid-cols-2">
+           {[{name:game.away_team,p:atlasProfiles.away,r:atlasRotation?.away},{name:game.home_team,p:atlasProfiles.home,r:atlasRotation?.home}].map((x:any)=>(
+             <div key={x.name} className="rounded-xl border border-zinc-800 bg-black/20 p-4">
+               <div className="font-semibold text-zinc-100">{x.name}</div>
+               <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                 <span className="text-zinc-500">Season margin</span><span className="text-right text-zinc-200">{Number(x.p?.margin??0).toFixed(1)}</span>
+                 <span className="text-zinc-500">SOS-adjusted</span><span className="text-right text-zinc-200">{Number(x.p?.adjustedMargin??x.p?.margin??0).toFixed(1)}</span>
+                 <span className="text-zinc-500">Last 10 raw</span><span className="text-right text-zinc-200">{Number(x.p?.last10Margin??0).toFixed(1)}</span>
+                 <span className="text-zinc-500">Last 10 adjusted</span><span className="text-right text-zinc-200">{Number(x.p?.adjustedLast10Margin??x.p?.last10Margin??0).toFixed(1)}</span>
+                 <span className="text-zinc-500">Last 10 opp win%</span><span className="text-right text-zinc-200">{x.p?.last10Sos?`${(Number(x.p.last10Sos)*100).toFixed(1)}%`:"—"}</span>
+                 <span className="text-zinc-500">Venue margin</span><span className="text-right text-zinc-200">{Number((x.name===game.home_team?x.p?.homeMargin:x.p?.roadMargin)??0).toFixed(1)}</span>
+                 <span className="text-zinc-500">Comp. min unavailable</span><span className="text-right text-zinc-200">{x.r?.status==="AVAILABLE"?`${Number(x.r.competitive_minutes_unavailable??0).toFixed(1)} min`:"—"}</span>
+                 <span className="text-zinc-500">Depth depletion</span><span className="text-right text-zinc-200">{x.r?.status==="AVAILABLE"?`${Math.round(Number(x.r.depth_depletion??0)*100)}%`:"—"}</span>
+               </div>
+             </div>
+           ))}
+         </div>
+         <div className="mt-3 grid gap-2 text-xs text-zinc-400 sm:grid-cols-3">
+           <div>Venue adjustment <span className="text-zinc-200">{Number(atlasStrength.venueAdjustment??0).toFixed(1)} pts</span></div>
+           <div>Signal agreement <span className="text-zinc-200">{Number(atlasStrength.agreementAdjustment??0).toFixed(1)} pts</span></div>
+           <div>Rest adjustment <span className="text-zinc-200">{Number(atlasStrength.restAdjustment??0).toFixed(1)} pts</span></div>
+         </div>
+       </div>
+     )}
 
      {/* WHY / RISKS */}
 

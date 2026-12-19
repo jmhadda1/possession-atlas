@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {projectTeamStrength} from "../src/lib/model/team-strength.ts";
+import {scaledInjuryPoints} from "../src/lib/model/injury-scaling.ts";
+const base={games:30,ppg:115,papg:112,margin:3,last10Ppg:116,last10Papg:111,last10Margin:5,restDays:1,seasonSos:.5,last10Sos:.5,adjustedMargin:3,adjustedLast10Margin:5,homeMargin:4,roadMargin:2};
+const weak={...base,margin:-5,last10Margin:-4,adjustedMargin:-6,adjustedLast10Margin:-5,homeMargin:-4,roadMargin:-7};
+const strong={...base,margin:7,last10Margin:8,adjustedMargin:8.5,adjustedLast10Margin:9.5,homeMargin:10,roadMargin:6};
+const p=projectTeamStrength(weak,strong);
+assert.ok(p.homeMargin>13.5,"aligned season/recent/venue strength should expand a real favorite");
+const extreme=projectTeamStrength({...weak,adjustedMargin:-12,adjustedLast10Margin:-11,roadMargin:-13},{...strong,adjustedMargin:13,adjustedLast10Margin:14,homeMargin:15});
+assert.ok(extreme.homeMargin>20,"extreme aligned mismatch should permit a 20+ point favorite");
+const totalBaseline=projectTeamStrength({...weak,adjustedMargin:weak.margin,adjustedLast10Margin:weak.last10Margin,homeMargin:weak.margin,roadMargin:weak.margin},{...strong,adjustedMargin:strong.margin,adjustedLast10Margin:strong.last10Margin,homeMargin:strong.margin,roadMargin:strong.margin}).total;
+assert.equal(p.total,totalBaseline,"margin intelligence must not alter the frozen V2.5 totals engine");
+const fringe=scaledInjuryPoints(.8,1,{rotation_share:.05,absence_novelty:.2,replacement_penalty:.2});
+assert.ok(fringe<.1,"end-of-bench long-term absence should barely move the model");
+console.log("V2.5.2 Atlas margin/rotation checks: PASS");
