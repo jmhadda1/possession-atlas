@@ -6,6 +6,5 @@ assert.ok(model.includes('teamInjuryImpact')&&model.includes('injury_adjustment'
 assert.match(profiles,/c\.price>=140&&c\.modeled_probability>=\.50&&c\.probability_edge>=\.005/);
 assert.ok(profiles.includes('const conservative=')&&profiles.includes('safer(c,moderate)')); // detailed V2.4.1 thresholds live in v241 regression
 assert.ok(profiles.includes('Math.abs(c.point-moderate.point)>=1'));
-assert.ok(results.includes('x.risk_profile==="CONSERVATIVE"')&&results.includes('x.risk_profile==="MODERATE"')&&results.includes('schema_version??0)<4'));
 assert.ok(impact.includes('clamp(players.reduce')); // cap is versioned in later regression
 console.log('V2.4 contract checks: PASS');

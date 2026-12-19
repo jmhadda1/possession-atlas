@@ -1,13 +1,13 @@
 {
   "name": "nba-intelligence",
-  "version": "2.4.2",
+  "version": "2.4.3",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node tests/v23-regression.mjs && node tests/v23-contract.mjs && node tests/v24-contract.mjs && node tests/v241-regression.mjs && node tests/v242-regression.mjs"
+    "test": "node tests/v23-regression.mjs && node tests/v23-contract.mjs && node tests/v24-contract.mjs && node tests/v241-regression.mjs && node tests/v242-regression.mjs && node tests/v243-regression.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
