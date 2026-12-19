@@ -7,61 +7,26 @@ import { teamInjuryImpact } from "@/lib/model/injury-impact";
 import { projectTeamStrength } from "@/lib/model/team-strength";
 import { buildRotationContext } from "@/lib/model/rotation-context";
 import { nbaSeasonEndYear } from "@/lib/model/season";
+import { standingsMapFromPayload, parseTeamSchedule, buildTeamContextProfile, type TeamContextProfile } from "@/lib/model/team-context";
 
 const ESPN_TEAM_SCHEDULE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams";
 
-type TeamGame = { id:string; date:string; homeAway:string; pf:number; pa:number; opponentWinPct:number|null };
-type TeamProfile = { games:number; ppg:number; papg:number; margin:number; last10Ppg:number; last10Papg:number; last10Margin:number; restDays:number|null; seasonSos:number; last10Sos:number; adjustedMargin:number; adjustedLast10Margin:number; homeMargin:number; roadMargin:number; recentGameIds:string[] };
-type Market = { homeSpread:number|null; total:number|null; provider:string|null };
-
-const avg=(xs:number[])=>xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:0;
+type TeamProfile = TeamContextProfile;
 const round=(n:number,d=1)=>Number(n.toFixed(d));
 const clamp=(n:number,a:number,b:number)=>Math.max(a,Math.min(b,n));
 const norm=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]/g,"").replace("laclippers","losangelesclippers");
+async function fetchJson(url:string,revalidate=1800){const r=await fetch(url,{headers:{Accept:"application/json"},next:{revalidate}});if(!r.ok)throw new Error(`${new URL(url).hostname} returned ${r.status}`);return r.json();}
 
-async function fetchJson(url:string, revalidate=1800){
-  const r=await fetch(url,{headers:{Accept:"application/json"},next:{revalidate}});
-  if(!r.ok) throw new Error(`${new URL(url).hostname} returned ${r.status}`);
-  return r.json();
-}
+async function standingsWinPct(season:number):Promise<Map<string,number>>{try{return standingsMapFromPayload(await fetchJson(`https://site.api.espn.com/apis/v2/sports/basketball/nba/standings?season=${season}`,1800));}catch{return new Map();}}
 
-function parseGames(payload:any, teamId:string):TeamGame[]{
-  const out:TeamGame[]=[];
-  for(const event of payload?.events??[]){
-    const c=event?.competitions?.[0];
-    if(c?.status?.type?.state!=="post") continue;
-    const teams=c.competitors??[];
-    const t=teams.find((x:any)=>String(x?.team?.id)===String(teamId));
-    const o=teams.find((x:any)=>String(x?.team?.id)!==String(teamId));
-    const pf=Number(t?.score?.value??t?.score), pa=Number(o?.score?.value??o?.score);
-    if(!Number.isFinite(pf)||!Number.isFinite(pa)) continue;
-    const recordText=String(o?.records?.[0]?.summary??o?.records?.find?.((r:any)=>r?.type==="total")?.summary??"");
-    const m=recordText.match(/(\d+)\s*-\s*(\d+)/); const opponentWinPct=m?(Number(m[1])/(Number(m[1])+Number(m[2])||1)):null;
-    out.push({id:String(event.id??""),date:event.date,homeAway:t.homeAway,pf,pa,opponentWinPct});
-  }
-  return out.sort((a,b)=>+new Date(a.date)-+new Date(b.date));
-}
-
-function profile(games:TeamGame[], now:string):TeamProfile{
-  const last10=games.slice(-10);
-  const last=games.at(-1)?.date;
-  const restDays=last?Math.max(0,Math.floor((+new Date(now)-+new Date(last))/86400000)-1):null;
-  const margin=avg(games.map(g=>g.pf-g.pa)),last10Margin=avg(last10.map(g=>g.pf-g.pa));
-  const seasonSos=avg(games.map(g=>g.opponentWinPct).filter((x):x is number=>x!==null)); const last10Sos=avg(last10.map(g=>g.opponentWinPct).filter((x):x is number=>x!==null));
-  // Opponent-record adjustment: .500 is neutral; +/- .100 schedule strength moves rating ~0.8 pts.
-  const adjustedMargin=margin+(seasonSos?seasonSos-.5:0)*8; const adjustedLast10Margin=last10Margin+(last10Sos?last10Sos-.5:0)*10;
-  const homeGames=games.filter(g=>g.homeAway==="home"),roadGames=games.filter(g=>g.homeAway==="away");
-  return {games:games.length,ppg:round(avg(games.map(g=>g.pf))),papg:round(avg(games.map(g=>g.pa))),margin:round(margin),last10Ppg:round(avg(last10.map(g=>g.pf))),last10Papg:round(avg(last10.map(g=>g.pa))),last10Margin:round(last10Margin),restDays,seasonSos:round(seasonSos,3),last10Sos:round(last10Sos,3),adjustedMargin:round(adjustedMargin),adjustedLast10Margin:round(adjustedLast10Margin),homeMargin:round(avg(homeGames.map(g=>g.pf-g.pa))),roadMargin:round(avg(roadGames.map(g=>g.pf-g.pa))),recentGameIds:last10.map(g=>g.id).filter(Boolean)};
-}
-
-async function teamProfile(teamId:string, gameTime:string):Promise<TeamProfile>{
+async function teamProfile(teamId:string, gameTime:string, winPct?:Map<string,number>):Promise<TeamProfile>{
   const year=nbaSeasonEndYear(gameTime);
   const current=await fetchJson(`${ESPN_TEAM_SCHEDULE}/${teamId}/schedule?season=${year}`,1800);
-  const games=parseGames(current,teamId);
-  if(games.length>=8) return profile(games,gameTime);
+  const games=parseTeamSchedule(current,teamId,winPct);
+  if(games.length>=8) return buildTeamContextProfile(games,gameTime);
   const prev=await fetchJson(`${ESPN_TEAM_SCHEDULE}/${teamId}/schedule?season=${year-1}`,86400).catch(()=>null);
-  const previous=prev?parseGames(prev,teamId).slice(-12):[];
-  return profile([...previous,...games],gameTime);
+  const previous=prev?parseTeamSchedule(prev,teamId,winPct).slice(-12):[];
+  return buildTeamContextProfile([...previous,...games],gameTime);
 }
 
 function median(xs:number[]){ if(!xs.length)return null; const a=[...xs].sort((x,y)=>x-y),m=Math.floor(a.length/2); return a.length%2?a[m]:(a[m-1]+a[m])/2; }
@@ -92,11 +57,13 @@ export async function enrichWithMorningModel(games:DashboardGame[], snapshotType
  const forecastOnly=snapshotType==="MODEL_OPEN";
  const provider=forecastOnly?{odds:[],alternates:{},injuries:null,oddsFetchedAt:null,alternatesFetchedAt:null}:await loadProviderData(snapshotType==="MORNING"?"10AM":snapshotType==="AFTERNOON"?"4PM":undefined); const allMarkets=provider.odds;
  const espnInj=await getEspnInjuries({fresh:snapshotType==="PRETIP"});
+ const season=nbaSeasonEndYear(games[0]?.commence_time??new Date().toISOString());
+ const winPct=await standingsWinPct(season);
  const injuryRows=espnInj.status!=="UNAVAILABLE"?espnInj.rows:provider.injuries; const injurySource=espnInj.status!=="UNAVAILABLE"?"ESPN":provider.injuries?"DUNKAPI":"UNAVAILABLE"; const injuryStatus=espnInj.status!=="UNAVAILABLE"?espnInj.status:provider.injuries?"AVAILABLE":"UNAVAILABLE";
  return Promise.all(games.map(async game=>{
   const ids=(game as any).__team_ids as {away?:string;home?:string}|undefined; if(!ids?.away||!ids?.home)return game;
   try{
-   const [away,home]=await Promise.all([teamProfile(ids.away,game.commence_time??new Date().toISOString()),teamProfile(ids.home,game.commence_time??new Date().toISOString())]);
+   const [away,home]=await Promise.all([teamProfile(ids.away,game.commence_time??new Date().toISOString(),winPct),teamProfile(ids.home,game.commence_time??new Date().toISOString(),winPct)]);
    const strength=projectTeamStrength(away,home);
    let awayScore=strength.awayScore,homeScore=strength.homeScore;
    const baseAwayScore=awayScore,baseHomeScore=homeScore;
