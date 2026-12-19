@@ -50,6 +50,8 @@ type NormalizedInjuryPlayer = {
   injury: string | null;
   position: string | null;
   role: string | null;
+  stature: string | null;
+  absenceContext: string | null;
   impactScore: number | null;
   ppg: number | null;
   mpg: number | null;
@@ -1503,6 +1505,16 @@ function normalizeInjuryPlayer(
       impact?.role ??
       null,
 
+    stature:
+      player.stature ??
+      player.role ??
+      impact?.role ??
+      null,
+
+    absenceContext:
+      player.absence_context ??
+      null,
+
     impactScore:
       player.weighted_status_impact ??
       player.injury_impact ??
@@ -2897,7 +2909,14 @@ function InjuryPlayerRow({
     NormalizedInjuryPlayer;
 }) {
   const role =
+    player.stature
+      ?.toUpperCase() ??
     player.role
+      ?.toUpperCase() ??
+    null;
+
+  const absenceContext =
+    player.absenceContext
       ?.toUpperCase() ??
     null;
 
@@ -2918,9 +2937,13 @@ function InjuryPlayerRow({
                 role
               )}`}
             >
-              {humanize(
-                role
-              )}
+              {humanize(role)}
+            </span>
+          )}
+
+          {absenceContext && (
+            <span className="rounded-full border border-amber-500/20 bg-amber-500/[0.07] px-2 py-0.5 text-[9px] font-bold text-amber-300">
+              {humanize(absenceContext)}
             </span>
           )}
         </div>
@@ -2958,10 +2981,16 @@ function InjuryPlayerRow({
 
           {player.impactScore !== null && player.impactScore > 0 && (
             <span className="text-violet-300">
-              -{formatNumber(player.impactScore, 2)} model pts
+              -{formatNumber(player.impactScore, 2)} incremental pts
             </span>
           )}
         </div>
+
+        {absenceContext === "LONG_TERM_ABSENCE" && (
+          <div className="mt-1 text-[11px] text-zinc-600">
+            Absence largely embedded in recent team performance.
+          </div>
+        )}
       </div>
 
       <span

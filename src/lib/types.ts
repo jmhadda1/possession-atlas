@@ -438,6 +438,10 @@ export interface InjuryPlayer {
   // PREGAME flattened fields
   role?: string | null;
 
+  // V2.5.2b UI explainability: player stature is independent of recent minutes.
+  stature?: string | null;
+  absence_context?: string | null;
+
   impact_score?: number | null;
 
   weighted_status_impact?:
@@ -556,6 +560,10 @@ export interface InjuryPlayerAdjustment {
   status?: string | null;
 
   role?: string | null;
+
+  // V2.5.2b UI explainability: player stature is independent of recent minutes.
+  stature?: string | null;
+  absence_context?: string | null;
 
   impact_score?: number | null;
 
