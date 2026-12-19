@@ -1702,14 +1702,19 @@ export default function GameCard({
             )
           )}`;
 
+  const checkpointKind = (snapshot.diagnostics as any)?.checkpoint_kind as string | undefined;
   const snapshotLabel =
-    snapshot.type ===
-    "PRETIP"
-      ? "PRETIP"
-      : snapshot.type ===
-          "PREGAME"
-        ? "PREGAME"
-        : snapshot.type;
+    checkpointKind === "PREGAME_UPDATE"
+      ? "PREGAME UPDATE"
+      : checkpointKind === "FINAL_PRETIP"
+        ? "FINAL PRETIP"
+        : checkpointKind === "LATE_STATUS_UPDATE"
+          ? "LATE STATUS UPDATE"
+          : snapshot.type === "PRETIP"
+            ? "PRETIP"
+            : snapshot.type === "PREGAME"
+              ? "PREGAME"
+              : snapshot.type;
 
   const awayDisplayInjury =
     getDisplayInjurySide(

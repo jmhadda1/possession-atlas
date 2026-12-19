@@ -1,11 +1,33 @@
 {
   "note": "Phoenix is UTC-7 year-round. Configure your scheduler to call these protected endpoints with Authorization: Bearer CRON_SECRET.",
   "jobs": [
-    {"phoenix":"10:00","utc":"17:00","path":"/api/jobs/ingest"},
-    {"phoenix":"10:05","utc":"17:05","path":"/api/jobs/morning"},
-    {"phoenix":"16:00","utc":"23:00","path":"/api/jobs/ingest"},
-    {"phoenix":"16:05","utc":"23:05","path":"/api/jobs/afternoon"},
-    {"cadence":"every 15 minutes","path":"/api/jobs/pretip"},
-    {"cadence":"every 30 minutes","path":"/api/jobs/grade"}
+    {
+      "phoenix": "10:00",
+      "utc": "17:00",
+      "path": "/api/jobs/ingest"
+    },
+    {
+      "phoenix": "10:05",
+      "utc": "17:05",
+      "path": "/api/jobs/morning"
+    },
+    {
+      "phoenix": "16:00",
+      "utc": "23:00",
+      "path": "/api/jobs/ingest"
+    },
+    {
+      "phoenix": "16:05",
+      "utc": "23:05",
+      "path": "/api/jobs/afternoon"
+    },
+    {
+      "cadence": "every 5 minutes",
+      "path": "/api/jobs/pretip"
+    },
+    {
+      "cadence": "every 30 minutes",
+      "path": "/api/jobs/grade"
+    }
   ]
 }

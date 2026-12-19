@@ -33,6 +33,6 @@ for(const file of ["src/app/api/jobs/forecast/route.ts","src/app/api/jobs/pretip
 }
 const cron=JSON.parse(fs.readFileSync("vercel.cron.example.json","utf8"));
 assert.deepEqual(cron.jobs.slice(0,4).map(x=>[x.phoenix,x.path]),[["10:00","/api/jobs/ingest"],["10:05","/api/jobs/morning"],["16:00","/api/jobs/ingest"],["16:05","/api/jobs/afternoon"]]);
-assert.equal(cron.jobs[4].cadence,"every 15 minutes");
+assert.equal(cron.jobs[4].cadence,"every 5 minutes");
 assert.equal(cron.jobs[5].cadence,"every 30 minutes");
 console.log("V2.5.2b final injury/results/provider checks: PASS");
