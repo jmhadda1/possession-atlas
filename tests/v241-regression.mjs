@@ -9,10 +9,10 @@ assert.ok(project(weak,elite)>12,'elite home vs weak road should permit a double
 assert.ok(project(even,elite)>7,'elite-vs-average separation should not collapse to one possession');
 assert.ok(Math.abs(project(even,even)-2.2)<0.2,'even teams should be near home-court advantage');
 const model=fs.readFileSync('src/lib/nba-model.ts','utf8'),profiles=fs.readFileSync('src/lib/model/profiles.ts','utf8'),impact=fs.readFileSync('src/lib/model/injury-impact.ts','utf8'),recompute=fs.readFileSync('src/app/api/jobs/recompute/route.ts','utf8'),snapshots=fs.readFileSync('src/lib/db/snapshots.ts','utf8');
-assert.ok(model.includes('projectTeamStrength')&&model.includes('POSSESSION_ATLAS_V2_4_2')&&model.includes('schema_version:6'));
+assert.ok(model.includes('projectTeamStrength')&&model.includes('POSSESSION_ATLAS_V2_4_4')&&model.includes('schema_version:7')); 
 assert.match(profiles,/c\.price>=-275&&c\.price<=-150&&c\.modeled_probability>=\.60/);
 assert.ok(impact.includes('*weight*.72')&&impact.includes(',0,4.0)'));
-assert.ok(recompute.includes('AFTERNOON:V242')&&recompute.includes('external_paid_provider_calls:0'));
+assert.ok(recompute.includes('AFTERNOON:V244')&&recompute.includes('external_paid_provider_calls:0')); 
 assert.ok(!recompute.includes('providers/odds')&&!recompute.includes('providers/dunk'));
-assert.ok(snapshots.includes('filter(r=>r.snapshot_type==="AFTERNOON").at(-1)'));
+assert.ok(snapshots.includes('sort((a,b)=>+new Date(b.created_at??0)-+new Date(a.created_at??0))')); 
 console.log('V2.4.1 scoring regression: PASS');

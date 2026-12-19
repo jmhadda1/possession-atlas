@@ -6,5 +6,5 @@ const recompute=fs.readFileSync('src/app/api/jobs/recompute/route.ts','utf8');
 if(!snapshots.includes('sort((a,b)=>+new Date(b.created_at??0)-+new Date(a.created_at??0))')) throw new Error('dashboard must choose newest same-type receipt');
 if(!grader.includes('Number(x.schema_version??0)<6')) throw new Error('legacy non-moderate public results must be excluded before schema v6');
 if(!profiles.includes('c.price>=-275&&c.price<=-150')) throw new Error('conservative hard price range missing');
-if(!recompute.includes('AFTERNOON:V242')) throw new Error('V242 recompute receipt missing');
+if(!recompute.includes('AFTERNOON:V244')) throw new Error('V244 recompute receipt missing');
 console.log('V2.4.3 wiring regression: PASS');

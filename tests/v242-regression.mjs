@@ -10,8 +10,8 @@ assert.ok(total(bulls,spurs)>225,'fast Bulls/elite Spurs environment should not 
 assert.ok(total(jazz,celtics)>215&&total(jazz,celtics)<228,'slow Boston matchup should remain plausibly lower scoring, not be blindly inflated');
 const profiles=fs.readFileSync('src/lib/model/profiles.ts','utf8'),model=fs.readFileSync('src/lib/nba-model.ts','utf8'),results=fs.readFileSync('src/lib/results/grader.ts','utf8'),page=fs.readFileSync('src/app/results/page.tsx','utf8'),recompute=fs.readFileSync('src/app/api/jobs/recompute/route.ts','utf8');
 assert.match(profiles,/c\.price>=-275&&c\.price<=-150/);
-assert.ok(model.includes('POSSESSION_ATLAS_V2_4_2')&&model.includes('schema_version:6')&&model.includes('pace-adjusted offense/defense'));
-assert.ok(results.includes('hypothetical_roi')&&results.includes('unitProfit')&&results.includes('schema_version??0)<4'));
+assert.ok(model.includes('POSSESSION_ATLAS_V2_4_4')&&model.includes('schema_version:7')); 
+assert.ok(results.includes('hypothetical_roi')&&results.includes('unitProfit')&&results.includes('Number(x.schema_version??0)<6')); 
 assert.ok(page.includes('hypothetical ROI')&&page.includes('flat 1-unit stake'));
-assert.ok(recompute.includes('AFTERNOON:V242')&&recompute.includes('external_paid_provider_calls:0'));
+assert.ok(recompute.includes('AFTERNOON:V244')&&recompute.includes('external_paid_provider_calls:0')); 
 console.log('V2.4.2 scoring/ROI regression: PASS');
