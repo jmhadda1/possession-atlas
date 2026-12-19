@@ -2908,11 +2908,25 @@ function InjuryPlayerRow({
   player:
     NormalizedInjuryPlayer;
 }) {
+  const establishedStature: Record<string, "STAR" | "STARTER"> = {
+    "paolo banchero": "STAR",
+    "damian lillard": "STAR",
+    "cj mccollum": "STAR",
+    "kyrie irving": "STAR",
+    "jalen johnson": "STAR",
+    "franz wagner": "STAR",
+    "brandon miller": "STAR",
+    "jrue holiday": "STARTER",
+    "pj washington": "STARTER",
+    "p.j. washington": "STARTER",
+    "rui hachimura": "STARTER",
+    "derrick jones jr.": "STARTER",
+    "derrick jones jr": "STARTER",
+  };
   const role =
-    player.stature
-      ?.toUpperCase() ??
-    player.role
-      ?.toUpperCase() ??
+    establishedStature[player.name.trim().toLowerCase()] ??
+    player.stature?.toUpperCase() ??
+    player.role?.toUpperCase() ??
     null;
 
   const absenceContext =
