@@ -1023,15 +1023,12 @@ function cleanDashboard(
    * own injury inventory is empty.
    */
 
-  const gamesWithInjuries =
-    mergedGames.map(
-      applyPregameInjuries
-    );
-
-
+  // Snapshot integrity: the selected receipt is the single source of truth.
+  // Do not overlay injuries from another snapshot, because those injuries may
+  // not be the ones used to produce the displayed projection.
   const cleanGames =
     sortGames(
-      gamesWithInjuries
+      mergedGames
     );
 
 
