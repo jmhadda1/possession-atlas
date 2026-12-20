@@ -7,7 +7,7 @@ import { checkpointKey, minutesUntilTip, officialPretip, statusFingerprint } fro
 function lateKey(gameId:string,fingerprint:string){
   let h=2166136261;
   for(let i=0;i<fingerprint.length;i++){h^=fingerprint.charCodeAt(i);h=Math.imul(h,16777619);}
-  return `${gameId}:PRETIP:V252B:LATE:${(h>>>0).toString(36)}`;
+  return `${gameId}:PRETIP:V252C:LATE:${(h>>>0).toString(36)}`;
 }
 
 export async function runPretipJob() {
@@ -43,7 +43,7 @@ export async function runPretipJob() {
     const fingerprint=statusFingerprint(game.latest);
     const final=officialPretip(prior);
     if(m<=15){
-      if(!final){kind="FINAL_PRETIP";key=`${game.game_id}:PRETIP:V252B:FINAL`;}
+      if(!final){kind="FINAL_PRETIP";key=`${game.game_id}:PRETIP:V252C:FINAL`;}
       else {
         const priorFp=String(final.payload?.diagnostics?.status_fingerprint??statusFingerprint(final.payload));
         if(priorFp===fingerprint){skippedUnchangedLate++;continue;}

@@ -14,9 +14,9 @@ export function pregameBucket(commenceTime:string|null|undefined, nowMs=Date.now
 export function checkpointKey(gameId:string, commenceTime:string|null|undefined, nowMs=Date.now()){
   const m=minutesUntilTip(commenceTime,nowMs);
   if(!(m>0)) return null;
-  if(m<=15) return `${gameId}:PRETIP:V252B:FINAL`;
+  if(m<=15) return `${gameId}:PRETIP:V252C:FINAL`;
   const bucket=pregameBucket(commenceTime,nowMs);
-  return bucket===null?null:`${gameId}:PRETIP:V252B:PREGAME:${bucket}`;
+  return bucket===null?null:`${gameId}:PRETIP:V252C:PREGAME:${bucket}`;
 }
 
 function stablePlayer(p:any){
@@ -33,7 +33,7 @@ export function statusFingerprint(snapshot:any){
 }
 
 export function officialPretip(rows:any[]){
-  const valid=rows.filter(r=>r?.snapshot_type==="PRETIP"&&r?.payload?.diagnostics?.model_version==="POSSESSION_ATLAS_V2_5_2B");
+  const valid=rows.filter(r=>r?.snapshot_type==="PRETIP"&&r?.payload?.diagnostics?.model_version==="POSSESSION_ATLAS_V2_5_2C");
   const late=valid.filter(r=>r.payload?.diagnostics?.checkpoint_kind==="LATE_STATUS_UPDATE").sort((a,b)=>+new Date(b.created_at??0)-+new Date(a.created_at??0))[0];
   if(late) return late;
   return valid.filter(r=>r.payload?.diagnostics?.checkpoint_kind==="FINAL_PRETIP").sort((a,b)=>+new Date(b.created_at??0)-+new Date(a.created_at??0))[0]??null;

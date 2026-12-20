@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';
 const read=p=>fs.readFileSync(p,'utf8');
 const model=read('src/lib/nba-model.ts'),market=read('src/lib/model/market.ts'),grader=read('src/lib/results/grader.ts'),recompute=read('src/app/api/jobs/recompute/route.ts'),morning=read('src/app/api/jobs/morning/route.ts'),cache=read('src/lib/db/provider-cache.ts');
-assert.ok(model.includes('POSSESSION_ATLAS_V2_5_2B')&&model.includes('schema_version:10'));
+assert.ok(model.includes('POSSESSION_ATLAS_V2_5_2C')&&model.includes('schema_version:11'));
 assert.ok(!model.includes('getUTCFullYear()+1'));
 assert.ok(market.includes('validAmericanPrice')&&market.includes('n<=-100||n>=100'));
 assert.ok(grader.includes('w.side==="HOME"')&&grader.includes('metadata:{bookmaker:w.bookmaker,side:w.side'));

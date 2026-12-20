@@ -16,12 +16,12 @@ assert.ok(impact.includes('competitive_minutes_unavailable')&&impact.includes('d
 
 // Results/dashboard baseline: old development receipts remain stored but are neither graded nor displayed.
 const grader=fs.readFileSync("src/lib/results/grader.ts","utf8");
-assert.ok(grader.includes('POSSESSION_ATLAS_V2_5_2B'));
+assert.ok(grader.includes('POSSESSION_ATLAS_V2_5_2C'));
 assert.ok(grader.includes('x.payload?.diagnostics?.model_version===CURRENT_MODEL'),"grader must ignore old-model snapshots");
 assert.ok(grader.includes('x.metadata?.model_version===CURRENT_MODEL'),"results must ignore old-model graded rows");
 const snapshots=fs.readFileSync("src/lib/db/snapshots.ts","utf8");
-assert.ok(snapshots.includes('model_version==="POSSESSION_ATLAS_V2_5_2B"'),"dashboard overlay must ignore old-model snapshots");
-assert.ok(snapshots.includes('`${g.game_id}:${snapshotType}:V252B`'),"final-model snapshot keys must be versioned");
+assert.ok(snapshots.includes('model_version==="POSSESSION_ATLAS_V2_5_2C"'),"dashboard overlay must ignore old-model snapshots");
+assert.ok(snapshots.includes('`${g.game_id}:${snapshotType}:V252C`'),"final-model snapshot keys must be versioned");
 
 // Provider/schedule contract: only ingest imports paid providers; production force cannot bypass cadence.
 const ingest=fs.readFileSync("src/app/api/jobs/ingest/route.ts","utf8");

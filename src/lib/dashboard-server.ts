@@ -1084,5 +1084,5 @@ Promise<DashboardResponse> {
   // V2.3 public dashboard is render-only for predictions and limited providers.
   // ESPN injuries are free/current display context and do not mutate frozen prediction receipts.
   let games = await overlayStoredSnapshots(data.games);
-  return cleanDashboard({ ...data, api_version: "POSSESSION_ATLAS_V2_5_2B", generated_at: new Date().toISOString(), games });
+  return cleanDashboard({ ...data, api_version: "POSSESSION_ATLAS_V2_5_2C", generated_at: new Date().toISOString(), games });
 }

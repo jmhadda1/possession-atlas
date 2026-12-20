@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types tests/v25-real-modules.mjs && node tests/v23-regression.mjs && node tests/v25-integrity.mjs && node tests/v251-forecast.mjs && node tests/v251a-forecast-hotfix.mjs && node --experimental-strip-types tests/v252-atlas.mjs && node --experimental-strip-types tests/v252a-enrichment.mjs && node --experimental-strip-types tests/v252b-final-release.mjs && node --experimental-strip-types tests/v252b-dynamic-pregame.mjs"
+    "test": "node --experimental-strip-types tests/v25-real-modules.mjs && node tests/v23-regression.mjs && node tests/v25-integrity.mjs && node tests/v251-forecast.mjs && node tests/v251a-forecast-hotfix.mjs && node --experimental-strip-types tests/v252-atlas.mjs && node --experimental-strip-types tests/v252a-enrichment.mjs && node --experimental-strip-types tests/v252b-final-release.mjs && node --experimental-strip-types tests/v252b-dynamic-pregame.mjs && node --experimental-strip-types tests/v252c-superstar-injury.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
