@@ -1434,39 +1434,8 @@ function getDisplayInjurySide(
   injury: InjurySide;
   snapshotType: string;
 } {
-  const latest =
-    game.latest.injuries[side];
-
-  /*
-   * PRETIP currently refreshes the market but does not
-   * refresh the full injury inventory. In those records,
-   * a zero-player injury payload means "not refreshed",
-   * not "everyone is healthy".
-   *
-   * Keep PRETIP when it actually contains injury data.
-   * Otherwise preserve the richer PREGAME injury report.
-   */
-  if (
-    game.latest.type === "PRETIP" &&
-    !injurySideHasData(latest)
-  ) {
-    const pregame =
-      game.snapshots.pregame
-        ?.injuries?.[side];
-
-    if (
-      pregame &&
-      injurySideHasData(pregame)
-    ) {
-      return {
-        injury: pregame,
-        snapshotType: "PREGAME",
-      };
-    }
-  }
-
   return {
-    injury: latest,
+    injury: game.latest.injuries[side],
     snapshotType: game.latest.type,
   };
 }
@@ -1515,12 +1484,10 @@ function normalizeInjuryPlayer(
       player.absence_context ??
       null,
 
-    impactScore:
-      player.weighted_status_impact ??
-      player.injury_impact ??
-      player.impact_score ??
-      impact?.score ??
-      null,
+impactScore:
+  player.injury_impact ??
+  player.weighted_status_impact ??
+  null,
 
     ppg:
       player.points_per_game ??
@@ -1617,8 +1584,11 @@ export default function GameCard({
 
   // V2.3: the backend snapshot is the single source of truth for every profile.
   // The UI no longer re-derives Conservative/Aggressive picks.
-  const schemaVersion = Number((snapshot.diagnostics as any)?.schema_version ?? 1);
-  const legacySnapshot = schemaVersion < 2;
+  const rawSchemaVersion = (snapshot.diagnostics as any)?.schema_version;
+  const schemaVersion = rawSchemaVersion == null ? null : Number(rawSchemaVersion);
+  // A missing schema means the schedule placeholder/current game has not received
+  // a model snapshot yet. Only explicitly versioned old receipts are legacy.
+  const legacySnapshot = schemaVersion !== null && Number.isFinite(schemaVersion) && schemaVersion < 2;
   // V2.3 must not present legacy V2.2 alternate-profile receipts as if they were
   // selected by the corrected V2.3 engine. Legacy snapshots did not persist the
   // normalized alternate inventory or point-edge fields needed to verify them.
@@ -1632,7 +1602,9 @@ export default function GameCard({
   const wagerText = selectedRisk?.actionable
     ? displayWager(selectedRisk)
     : legacySnapshot && riskProfile !== "MODERATE"
-      ? "Legacy snapshot — V2.3 alternate profile unavailable"
+      ? "Historical snapshot — alternate profile unavailable"
+    : selectedRisk?.status === "WAIT_FOR_UPDATE" || selectedRisk?.status === "WAIT_FOR_MARKET"
+      ? "Waiting for model and market update"
     : selectedRisk?.status === "ALTERNATES_UNAVAILABLE"
       ? "Alternate market data unavailable"
       : riskProfile === "CONSERVATIVE"
@@ -2077,7 +2049,7 @@ export default function GameCard({
             </div>
             {legacySnapshot && (
               <div className="mt-3 rounded-lg border border-amber-500/15 bg-amber-500/[0.05] px-3 py-2 text-xs text-amber-200/80">
-                Legacy pre-V2.3 receipt: alternate-profile selections are hidden because normalized alternate inventory was not stored with this snapshot.
+                Historical receipt: alternate-profile selections are hidden because the alternate inventory required to verify them was not stored with this snapshot.
               </div>
             )}
           </div>

@@ -26,7 +26,7 @@ const stages = [
   {
     title: "Deterministic Projection",
     description:
-      "The basketball model calculates projected score, margin, and total before any AI interpretation occurs.",
+      "The basketball model calculates projected score, margin, and total before market comparison or risk-profile selection occurs.",
     icon: BarChart3,
     accent: "violet",
   },
@@ -40,17 +40,17 @@ const stages = [
   },
 
   {
-    title: "AI Analyst",
+    title: "Model Explanation",
     description:
-      "The Analyst interprets the completed model, market context, injuries, and risk signals to explain the decision.",
+      "Deterministic explanation fields summarize the completed projection, market context, injuries, and risk signals without changing the forecast.",
     icon: BrainCircuit,
     accent: "cyan",
   },
 
   {
-    title: "Independent Judge",
+    title: "Quality Controls",
     description:
-      "A separate AI performs quality control against the authoritative model, available evidence, and decision rules.",
+      "Deterministic readiness checks surface confidence, missing data, extreme divergences, and other conditions that can suppress or qualify a recommendation.",
     icon: ShieldCheck,
     accent: "emerald",
   },
@@ -68,14 +68,14 @@ const principles = [
   {
     title: "Deterministic first",
     description:
-      "AI does not invent the projected score. The quantitative basketball model creates the projection before AI interpretation begins.",
+      "The projected score is produced by the quantitative basketball model. Market comparison, risk selection, and display logic operate on that stored projection rather than inventing a new one.",
     icon: BarChart3,
     accent: "blue",
   },
   {
     title: "Separation of duties",
     description:
-      "Prediction, interpretation, and quality control are separate responsibilities. The Analyst and Judge do not perform the same job.",
+      "Projection, line selection, explanation, and quality controls are separate responsibilities so presentation logic cannot silently rewrite the model.",
     icon: ShieldCheck,
     accent: "emerald",
   },
@@ -105,13 +105,13 @@ const flow = [
     icon: SlidersHorizontal,
   },
   {
-    short: "ANALYST",
-    title: "Explanation",
+    short: "EXPLAIN",
+    title: "Model Context",
     icon: BrainCircuit,
   },
   {
     short: "QC",
-    title: "Independent Judge",
+    title: "Quality Controls",
     icon: ShieldCheck,
   },
   {
@@ -205,16 +205,16 @@ export default function ModelPage() {
           <h1 className="mt-5 max-w-4xl text-4xl font-semibold tracking-[-0.045em] sm:text-5xl lg:text-6xl">
             The model predicts.{" "}
             <span className="text-zinc-600">
-              AI explains.
+              The system shows why.
             </span>
           </h1>
 
           <p className="mt-6 max-w-3xl text-base leading-8 text-zinc-400 sm:text-lg">
             Quantitative prediction, risk
-            selection, AI interpretation, and
-            independent quality control are
-            separated so that no single component
-            silently controls the entire decision.
+            selection, explanation, and quality
+            controls are separated so that no
+            presentation layer silently controls
+            the underlying decision.
           </p>
         </div>
       </section>
@@ -340,14 +340,14 @@ export default function ModelPage() {
 
         <h2 className="mt-2 text-2xl font-semibold">
           Built to separate prediction from
-          judgment.
+          presentation.
         </h2>
 
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">
           The architecture is designed around
-          explicit responsibilities rather than
-          allowing one AI system to generate,
-          interpret, and approve its own answer.
+          explicit responsibilities: the model
+          calculates, the risk engine selects, and
+          the interface explains what was stored.
         </p>
 
         <div className="mt-7 grid gap-4 md:grid-cols-3">
@@ -391,18 +391,17 @@ export default function ModelPage() {
 
             <div>
               <div className="font-semibold">
-                AI supports the model. It does not
-                replace it.
+                The projection stays authoritative.
               </div>
 
               <p className="mt-2 max-w-4xl text-sm leading-7 text-zinc-400">
-                The authoritative basketball
-                projection is created
-                deterministically. AI is used to
-                interpret evidence, communicate the
-                reasoning, and independently check
-                the decision process before the user
-                makes the final choice.
+                The basketball projection, risk
+                selection, explanation fields, and
+                readiness checks are derived from
+                stored model inputs and deterministic
+                rules. The interface explains those
+                results without rewriting them after
+                the fact.
               </p>
             </div>
           </div>
